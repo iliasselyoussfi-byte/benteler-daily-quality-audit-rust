@@ -10,3 +10,9 @@ BOTH LOADED TOTAL: raw=3676244 gzip=1449557 brotli=1099478 (1.382 MiB gzip)
 
 # After 7 fixes + UI upgrade (2026-12-27, local build, v0.1.0 kept):
 # shell wasm 477437 raw / 188656 gzip; shell TOTAL gzip 202660 B = 0.193 MiB (was 195750 B / 0.187 MiB — CSS grew, still far under the <=1 MiB target). Exports chunk unchanged (lazy-loaded).
+
+# Design elevation (2026-12-27, local build, v0.1.0 kept):
+# shell wasm 483793 raw / 191083 gzip; shell TOTAL gzip 207041 B = 0.197 MiB (was 202660 B / 0.193 MiB — CSS grew ~4 KB gzip, still far under the <=1 MiB target). Exports chunk unchanged (lazy-loaded, 1253807 B gzip).
+
+# iPhone 390px layout fixes (2026-12-27, local build, v0.1.0 kept):
+# shell wasm 483793 raw (unchanged) / shell TOTAL gzip 208762 B = 0.199 MiB (was 207041 B / 0.197 MiB — CSS grew ~1.7 KB gzip, still far under the <=1 MiB target). Exports chunk unchanged (lazy-loaded).
