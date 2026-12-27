@@ -1,0 +1,42 @@
+# benteler-app — Phase 1 shell (Leptos CSR + Trunk)
+# Login (matricule), home with role-gated module tiles, My Account sheet,
+# Switch View, EN/FR switcher. Phase 2 modules are PLACEHOLDER cards only.
+
+[package]
+name = "benteler-app"
+version.workspace = true
+edition.workspace = true
+description = "BENTELER Daily Quality Audit — Rust rebuild, Phase 1 shell (login, home, My Account, Switch View)"
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+benteler-domain = { path = "../domain" }
+benteler-firebase = { path = "../firebase" }
+benteler-offline = { path = "../offline" }
+leptos = { workspace = true }
+gloo-net = { workspace = true }
+gloo-storage = { workspace = true }
+gloo-timers = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Window", "Storage", "Document", "Element", "HtmlElement",
+    "HtmlInputElement", "Navigator", "console",
+] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde-wasm-bindgen = { workspace = true }
+futures = { workspace = true }
+console_error_panic_hook = { workspace = true }
+log = { workspace = true }
+wasm-logger = { workspace = true }
+
+
+[dev-dependencies]
+benteler-domain = { path = "../domain" }
+benteler-firebase = { path = "../firebase" }
+futures = { workspace = true }
