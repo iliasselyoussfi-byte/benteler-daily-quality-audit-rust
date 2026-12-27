@@ -1,181 +1,332 @@
 /* BENTELER Daily Quality Audit — Phase 1 shell styles.
-   Design parity with the live app: Benteler Navy #003A70, ice blue #EBF3FA
-   on #F4F6F9, white cards, slim sticky header, bottom nav, >=44px touch
-   targets. EN/FR only. */
+   UI upgrade (2026-12-27): top-tier, ultra-modern professional industrial
+   design on the Benteler brand — Navy #003A70, ice blue #EBF3FA on
+   #F4F6F9, white cards. Subtle Liquid Glass (translucency + blur) on the
+   sticky header, bottom nav and sheets; data cards stay SOLID and
+   razor-sharp for shop-floor readability. >=44px touch targets, EN/FR
+   only. CSS + presentation only — no Leptos/Firestore logic lives here. */
+
+/* --- design tokens --- */
+:root {
+  --navy: #003A70;
+  --navy-deep: #002347;
+  --navy-bright: #00509E;
+  --canvas: #F4F6F9;
+  --card: #FFFFFF;
+  --ice: #EBF3FA;
+  --ice-border: #C8D9EA;
+  --ink: #16233A;
+  --muted: #5A6B7D;
+  --line: #DFE6EE;
+  --glass-border: rgba(255, 255, 255, 0.6);
+  /* Semantic quality status colours — high-contrast, unmistakable. */
+  --ok: #0B7A4B;
+  --ok-bg: #E6F4EC;
+  --warn: #9A6B00;
+  --warn-bg: #FFF4D6;
+  --ng: #B91C1C;
+  --ng-bg: #FDECEC;
+  --radius-card: 18px;
+  --radius-input: 12px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(0, 58, 112, 0.06), 0 8px 24px rgba(0, 58, 112, 0.08);
+  --shadow-pop: 0 12px 32px rgba(0, 35, 71, 0.18);
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", sans-serif;
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: #F4F6F9;
-  color: #1a1a1a;
+  font-family: var(--font);
+  background: var(--canvas);
+  color: var(--ink);
   min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 #app { min-height: 100dvh; display: flex; flex-direction: column; }
 
-/* --- sticky header --- */
+/* Industrial data clarity: tabular figures on every number-bearing
+   element so KPIs, percentages, counts and timestamps align cleanly. */
+.version-badge, .role-pill, pre.log, .profile-line, .mode-banner,
+.app-footer, .tile-sub {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- sticky header: Liquid Glass --- */
 .app-header {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px;
-  background: #fff;
-  border-bottom: 1px solid #dfe6ee;
-  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: 0 1px 0 rgba(0, 58, 112, 0.06), 0 8px 24px rgba(0, 58, 112, 0.06);
+  padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
   min-height: 56px;
 }
 .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .logo {
   width: 36px; height: 36px; border-radius: 50%;
-  background: #003A70; color: #fff;
+  background: linear-gradient(135deg, var(--navy), var(--navy-bright));
+  color: #fff;
   display: flex; align-items: center; justify-content: center;
   font-weight: 700; font-size: 18px; flex: none;
+  box-shadow: 0 2px 8px rgba(0, 58, 112, 0.35);
 }
-.header-titles h1 { font-size: 15px; margin: 0; color: #003A70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.header-titles .subtitle { font-size: 12px; margin: 0; color: #5a6b7d; }
+.header-titles { min-width: 0; flex: 1 1 auto; }
+.header-titles h1 {
+  font-size: 15px; margin: 0; color: var(--navy);
+  letter-spacing: -0.01em; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.header-titles .subtitle { font-size: 12px; margin: 0; color: var(--muted); }
+/* Fix #5: at narrow widths the title must not wrap onto two lines and
+   the subtitle ("Quality Audit") must not duplicate the title — hide the
+   subtitle and shrink the title so it fits on one line (with ellipsis). */
+@media (max-width: 560px) {
+  .app-header { padding: calc(8px + env(safe-area-inset-top)) 10px 8px; gap: 8px; }
+  .logo { width: 32px; height: 32px; font-size: 16px; }
+  .header-titles h1 { font-size: 13px; }
+  .header-titles .subtitle { display: none; }
+  .version-badge { padding: 3px 6px; font-size: 11px; }
+}
 .header-right { display: flex; align-items: center; gap: 8px; flex: none; }
 .version-badge {
-  font-size: 12px; font-weight: 600; color: #003A70;
-  background: #EBF3FA; border: 1px solid #c8d9ea;
-  padding: 4px 8px; border-radius: 999px; white-space: nowrap;
+  font-size: 12px; font-weight: 600; color: var(--navy);
+  background: var(--ice); border: 1px solid var(--ice-border);
+  padding: 4px 8px; border-radius: var(--radius-pill); white-space: nowrap;
 }
 .avatar-btn {
   position: relative;
   width: 44px; height: 44px; border-radius: 50%;
-  background: #003A70; color: #fff; border: 0;
-  font-size: 18px; font-weight: 700; cursor: pointer;
+  background: linear-gradient(135deg, var(--navy), var(--navy-bright));
+  color: #fff; border: 0;
+  font-size: 15px; font-weight: 700; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 8px rgba(0, 58, 112, 0.35);
+  transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
 }
+.avatar-btn:hover { box-shadow: 0 4px 14px rgba(0, 58, 112, 0.4); }
+.avatar-btn:active { transform: scale(0.98); }
 .online-dot {
   position: absolute; right: 0; bottom: 2px;
   width: 12px; height: 12px; border-radius: 50%;
-  background: #22a06b; border: 2px solid #fff;
+  background: var(--ok); border: 2px solid #fff;
 }
 
 /* --- main --- */
 .app-main { flex: 1; max-width: 720px; width: 100%; margin: 0 auto; padding: 14px 14px 96px; }
 .mode-banner {
-  background: #003A70; color: #fff; font-weight: 600; font-size: 13px;
-  padding: 10px 12px; border-radius: 8px; margin: 0 0 12px;
+  background: linear-gradient(135deg, var(--navy), var(--navy-bright));
+  color: #fff; font-weight: 600; font-size: 13px; letter-spacing: 0.02em;
+  padding: 10px 12px; border-radius: var(--radius-input); margin: 0 0 12px;
+  box-shadow: 0 4px 14px rgba(0, 58, 112, 0.25);
 }
 .card {
-  background: #fff; border-radius: 12px; padding: 16px;
-  margin: 12px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  background: var(--card); border-radius: var(--radius-card); padding: 16px;
+  margin: 12px 0; box-shadow: var(--shadow-card);
+  border: 1px solid rgba(223, 230, 238, 0.7);
 }
-.card h2 { color: #003A70; font-size: 18px; margin: 0 0 12px; }
-.card h3 { color: #003A70; font-size: 16px; margin: 0 0 8px; }
-.note { color: #5a6b7d; font-size: 13px; }
-.error { color: #B91C1C; font-size: 14px; font-weight: 600; }
-.welcome { color: #003A70; font-size: 20px; margin: 4px 0 4px; }
-h3 { color: #003A70; }
+.card h2 { color: var(--navy); font-size: 18px; margin: 0 0 12px; letter-spacing: -0.01em; }
+.card h3 { color: var(--navy); font-size: 16px; margin: 0 0 8px; letter-spacing: -0.01em; }
+.note { color: var(--muted); font-size: 13px; }
+.error { color: var(--ng); font-size: 14px; font-weight: 600; }
+.welcome { color: var(--navy); font-size: 20px; margin: 4px 0 4px; letter-spacing: -0.02em; }
+h3 { color: var(--navy); }
 
 /* --- login --- */
-.login-card { max-width: 440px; margin: 24px auto; }
+.login-card { max-width: 440px; margin: 24px auto; border-radius: 20px; box-shadow: var(--shadow-card), 0 16px 40px rgba(0, 58, 112, 0.1); }
 .field { display: block; margin: 10px 0; }
-.field span { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; color: #334155; }
+.field span {
+  display: block; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  margin-bottom: 6px; color: var(--muted);
+}
 .field input {
   width: 100%; padding: 12px; font-size: 16px;
-  border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;
+  border: 1px solid #CBD5E1; border-radius: var(--radius-input); background: #fff;
   min-height: 44px;
+  transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+.field input:focus {
+  outline: none; border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgba(0, 58, 112, 0.15);
 }
 .primary-btn {
-  background: #003A70; color: #fff; border: 0; border-radius: 8px;
+  background: linear-gradient(135deg, var(--navy), var(--navy-bright));
+  color: #fff; border: 0; border-radius: var(--radius-input);
   padding: 12px 18px; font-size: 16px; font-weight: 600;
   min-height: 44px; min-width: 44px; cursor: pointer; margin-top: 8px;
+  box-shadow: 0 4px 14px rgba(0, 58, 112, 0.3);
+  transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), filter 180ms var(--ease);
 }
-.primary-btn:disabled { opacity: .55; cursor: default; }
-.link-btn { background: none; border: 0; color: #003A70; font-size: 14px; cursor: pointer; padding: 6px 0; text-decoration: underline; }
+.primary-btn:hover { filter: brightness(1.08); }
+.primary-btn:active { transform: scale(0.98); box-shadow: 0 2px 8px rgba(0, 58, 112, 0.3); }
+.primary-btn:disabled { opacity: 0.55; cursor: default; transform: none; }
+.link-btn {
+  background: none; border: 0; color: var(--navy); font-size: 14px;
+  cursor: pointer; padding: 6px 0; text-decoration: underline;
+  min-height: 44px;
+}
 
 /* --- module tiles --- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 12px 0; }
 .tile {
-  background: #fff; border: 1px solid #dfe6ee; border-radius: 12px;
+  background: var(--card); border: 1px solid rgba(223, 230, 238, 0.7);
+  border-radius: var(--radius-card);
   padding: 18px 14px; min-height: 88px; cursor: pointer;
   display: flex; flex-direction: column; gap: 6px; align-items: flex-start;
-  text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  text-align: left; box-shadow: var(--shadow-card);
+  transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
 }
-.tile-name { font-size: 16px; font-weight: 700; color: #003A70; }
-.tile-sub { font-size: 12px; color: #5a6b7d; }
+.tile:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0, 58, 112, 0.06), 0 12px 28px rgba(0, 58, 112, 0.12); }
+.tile:active { transform: scale(0.98); }
+.tile:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 58, 112, 0.25); }
+.tile-name { font-size: 16px; font-weight: 700; color: var(--navy); letter-spacing: -0.01em; }
+.tile-sub {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+/* Fix #7: inline SVG icons for tiles (and nav / switch sheet). */
+.icon { width: 22px; height: 22px; flex: none; }
+.tile-icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: var(--radius-input);
+  background: var(--ice); color: var(--navy);
+}
+.tile-icon .icon { width: 26px; height: 26px; }
 
-/* --- bottom nav --- */
+/* --- bottom nav: Liquid Glass --- */
 .bottom-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; justify-content: space-around;
-  background: #fff; border-top: 1px solid #dfe6ee;
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: 0 -8px 24px rgba(0, 58, 112, 0.08);
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }
 .nav-btn {
-  background: none; border: 0; color: #003A70; font-size: 15px; font-weight: 600;
-  min-height: 44px; min-width: 44px; padding: 8px 14px; cursor: pointer;
+  background: none; border: 0; color: var(--navy); font-size: 12px; font-weight: 600;
+  min-height: 44px; min-width: 44px; padding: 6px 14px; cursor: pointer;
   border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  transition: background-color 180ms var(--ease), transform 180ms var(--ease);
 }
-.nav-btn:active { background: #EBF3FA; }
+.nav-btn:hover { background: var(--ice); }
+.nav-btn:active { background: var(--ice); transform: scale(0.98); }
+.nav-btn .icon { width: 22px; height: 22px; }
 
 /* --- footer --- */
 .app-footer {
-  text-align: center; color: #5a6b7d; font-size: 12px;
-  padding: 8px 12px 88px;
+  text-align: center; color: var(--muted); font-size: 12px;
+  padding: 8px 12px calc(88px + env(safe-area-inset-bottom));
 }
 
-/* --- sheets (My Account / Switch View) --- */
+/* --- sheets (My Account / Switch View): Liquid Glass --- */
 .sheet-backdrop {
   position: fixed; inset: 0; z-index: 40;
-  background: rgba(0, 30, 60, .45);
+  background: rgba(0, 30, 60, 0.38);
+  -webkit-backdrop-filter: blur(6px) saturate(140%);
+  backdrop-filter: blur(6px) saturate(140%);
   display: flex; align-items: flex-end; justify-content: center;
 }
 .sheet {
-  background: #fff; width: 100%; max-width: 560px;
-  border-radius: 16px 16px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-pop);
+  width: 100%; max-width: 560px;
+  border-radius: 20px 20px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
   max-height: 85dvh; overflow-y: auto;
 }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
-.sheet-head h2 { color: #003A70; font-size: 18px; margin: 0; }
+.sheet-head h2 { color: var(--navy); font-size: 18px; margin: 0; letter-spacing: -0.01em; }
 .close-btn {
   width: 44px; height: 44px; border-radius: 50%; border: 0;
-  background: #EBF3FA; color: #003A70; font-size: 18px; cursor: pointer;
+  background: var(--ice); color: var(--navy); font-size: 18px; cursor: pointer;
+  transition: transform 180ms var(--ease), background-color 180ms var(--ease);
 }
+.close-btn:active { transform: scale(0.98); }
 .profile-card {
   display: flex; gap: 14px; align-items: center;
-  background: #F4F6F9; border: 1px solid #dfe6ee; border-radius: 12px;
+  background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-card);
   padding: 14px; margin: 14px 0;
 }
 .profile-avatar {
   position: relative; flex: none;
   width: 56px; height: 56px; border-radius: 50%;
-  background: #003A70; color: #fff;
+  background: linear-gradient(135deg, var(--navy), var(--navy-bright)); color: #fff;
   display: flex; align-items: center; justify-content: center;
-  font-size: 24px; font-weight: 700;
+  font-size: 20px; font-weight: 700; letter-spacing: 0.5px;
+  box-shadow: 0 2px 8px rgba(0, 58, 112, 0.35);
 }
-.profile-name { font-size: 17px; font-weight: 700; margin: 0 0 4px; }
+.profile-name { font-size: 17px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.01em; }
 .profile-line { font-size: 14px; color: #475569; margin: 2px 0; }
 .role-pill {
-  background: #003A70; color: #fff; font-size: 12px; font-weight: 700;
-  padding: 3px 10px; border-radius: 999px;
+  background: var(--navy); color: #fff; font-size: 12px; font-weight: 700;
+  padding: 3px 10px; border-radius: var(--radius-pill);
 }
 .lang-row {
   width: 100%; display: flex; justify-content: space-between; align-items: center;
-  background: #fff; border: 1px solid #dfe6ee; border-radius: 10px;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
   padding: 6px 12px; min-height: 44px; font-size: 15px; cursor: pointer;
+  transition: transform 180ms var(--ease), border-color 180ms var(--ease);
 }
+.lang-row:active { transform: scale(0.98); }
 .lang-options { display: flex; flex-direction: column; margin: 4px 0 8px; }
 .lang-option {
-  background: #fff; border: 1px solid #dfe6ee; border-top: 0;
+  background: #fff; border: 1px solid var(--line); border-top: 0;
   padding: 12px; min-height: 44px; font-size: 15px; text-align: left; cursor: pointer;
+  transition: background-color 180ms var(--ease);
 }
+.lang-option:hover { background: var(--ice); }
 .signout-btn {
-  width: 100%; background: #fff; color: #B91C1C; border: 1px solid #B91C1C;
-  border-radius: 8px; padding: 12px; font-size: 16px; font-weight: 600;
+  width: 100%; background: #fff; color: var(--ng); border: 1px solid var(--ng);
+  border-radius: var(--radius-input); padding: 12px; font-size: 16px; font-weight: 600;
   min-height: 44px; cursor: pointer; margin-top: 14px;
+  transition: transform 180ms var(--ease), background-color 180ms var(--ease);
 }
+.signout-btn:hover { background: var(--ng-bg); }
+.signout-btn:active { transform: scale(0.98); }
 .switch-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .switch-option {
-  background: #EBF3FA; border: 1px solid #c8d9ea; border-radius: 10px;
+  background: var(--ice); border: 1px solid var(--ice-border); border-radius: 10px;
   padding: 14px; min-height: 44px; font-size: 16px; font-weight: 600;
-  color: #003A70; text-align: left; cursor: pointer;
+  color: var(--navy); text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 10px;
+  transition: transform 180ms var(--ease), background-color 180ms var(--ease);
+}
+.switch-option:hover { background: #DCEBF8; }
+.switch-option:active { transform: scale(0.98); }
+
+/* --- log panel (fix #2: only rendered when ?debug=1) --- */
+.log-card { margin-top: 20px; }
+/* Fix #6: log lines must NOT break mid-token. Long lines scroll
+   horizontally instead; the panel has NO cramped inner scrollbar — it
+   grows with the page, so older entries stay readable by scrolling. */
+pre.log {
+  background: var(--ice); padding: 10px; border-radius: 8px;
+  overflow-x: auto; overflow-y: visible; font-size: 12px;
+  white-space: pre; word-break: normal; overflow-wrap: normal;
+  margin: 0;
 }
 
-/* --- log panel (gate visibility, like the Phase 0 spike) --- */
-.log-card { margin-top: 20px; }
-pre.log {
-  background: #EBF3FA; padding: 10px; border-radius: 8px;
-  overflow-x: auto; font-size: 12px; max-height: 300px; overflow-y: auto;
-  white-space: pre-wrap; margin: 0;
+/* Semantic status helpers (tokens for Phase 2 quality states). */
+.status-ok { color: var(--ok); background: var(--ok-bg); }
+.status-warn { color: var(--warn); background: var(--warn-bg); }
+.status-ng { color: var(--ng); background: var(--ng-bg); }
+
+/* Respect reduced motion: snappy transitions become instant. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
