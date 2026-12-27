@@ -1,0 +1,167 @@
+# BENTELER Daily Quality Audit — Rust rebuild (Phase 1)
+# CI: test, check, build, deploy a Cloudflare Pages preview on every push.
+#
+# PLACEMENT: this file belongs at .github/workflows/ci.yml in the new repo
+# benteler-daily-quality-audit-rust. It is staged here in /tmp/phase1-infra/
+# only — the coordinator places it once the builder finishes the workspace.
+#
+# SECRETS REQUIRED (repo Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN  - Cloudflare API token, template "Edit Cloudflare
+#                           Workers" PLUS "Cloudflare Pages — Edit"
+#                           (Dashboard -> My Profile -> API Tokens -> Create Token)
+#   CLOUDFLARE_ACCOUNT_ID - Cloudflare account ID (dashboard URL:
+#                           dash.cloudflare.com/<ACCOUNT_ID>/... )
+#   FIREBASE_CONFIG_JSON  - The entire firebase-config.json file contents as
+#                           a single JSON object (one secret value, no file
+#                           upload). Keys: apiKey, authDomain, projectId,
+#                           storageBucket, messagingSenderId, appId.
+#                           projectId MUST be benteler-rust-spike (the TEST
+#                           project only — never the production project).
+#                           The CI step "Write firebase-config.json" below
+#                           writes this secret verbatim to firebase-config.json
+#                           at the repo root before the Trunk build, so the
+#                           preview boots in REAL mode. If the secret is
+#                           empty/unset (e.g. PRs from forks, which cannot
+#                           read secrets), a placeholder JSON with PASTE_
+#                           values is written instead, so the build still
+#                           succeeds and the app runs in MOCK mode.
+#                           firebase-config.json itself is git-ignored and
+#                           must NEVER be committed — the real config lives
+#                           only in this secret (and locally, untracked).
+# No other secrets are needed. GITHUB_TOKEN is provided automatically.
+#
+# NOTES
+# - Trunk is installed from the PREBUILT binary, never `cargo install trunk`:
+#   cargo install trunk fails on this VM because /tmp is a 512M tmpfs
+#   (Phase 0 report). The same failure mode applies on any small runner, so
+#   the tarball + sha256 check below is deliberate.
+# - cloudflare/pages-action is DEPRECATED (v1.5.0 last). This workflow uses
+#   cloudflare/wrangler-action@v4, the supported replacement.
+# - Deploy model: pushes to `main` deploy to the Pages production branch;
+#   pushes to any other branch deploy as a preview (<branch>.<project>.pages.dev).
+#   The Pages project's production branch must be `main` (dashboard default).
+#   If main must stay preview-only until the pilot decision, set the Pages
+#   project's production branch to a dummy branch in the dashboard first.
+# - The SPA fallback lives in the repo, not here: public/_redirects containing
+#   `/*  /index.html  200` (Trunk copies public/ into dist/) and
+#   public/_headers for security/cache headers (copied from the live app's
+#   _headers, minus the /sw.js rule until the PWA shell lands in Phase 5).
+# - Firebase rules are NOT deployed by this workflow. Rules go to the TEST
+#   project only, by hand, from an authenticated machine — see DEPLOY_NOTES.md.
+#   Never add a production deploy step here without Adam's explicit approval.
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TRUNK_VERSION: "0.22.3"
+  # Keep in sync with the workspace Cargo.toml / rust-toolchain.toml.
+  RUST_TOOLCHAIN: stable
+
+jobs:
+  ci:
+    name: test, check, build, deploy preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # firebase-config.json is git-ignored (it holds the test-project
+      # config) and Trunk copies it into dist/ as a copy-file asset
+      # (crates/app/index.html), so the build fails without it. Write it
+      # here, before the Trunk build, from the FIREBASE_CONFIG_JSON
+      # secret. The secret is passed via env (never interpolated into
+      # the script text) and never printed — only its presence and
+      # JSON validity are checked in the log.
+      - name: Write firebase-config.json
+        env:
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_CONFIG_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -n "${FIREBASE_CONFIG_JSON:-}" ]; then
+            printf '%s' "$FIREBASE_CONFIG_JSON" > firebase-config.json
+            echo "firebase-config.json written from FIREBASE_CONFIG_JSON secret (REAL mode)"
+          else
+            printf '%s' '{"apiKey":"PASTE_API_KEY","authDomain":"PASTE_AUTH_DOMAIN","projectId":"PASTE_PROJECT_ID","storageBucket":"PASTE_STORAGE_BUCKET","messagingSenderId":"PASTE_MESSAGING_SENDER_ID","appId":"PASTE_APP_ID"}' > firebase-config.json
+            echo "FIREBASE_CONFIG_JSON secret not set; wrote placeholder firebase-config.json (MOCK mode)"
+          fi
+          python3 -c "import json; json.load(open('firebase-config.json'))"
+          test -f firebase-config.json
+
+      - name: Install Rust toolchain (+ wasm32 target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Trunk (prebuilt binary, sha256-verified)
+        run: |
+          set -euo pipefail
+          TRUNK_SHA256="755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797"
+          curl -sSL -o /tmp/trunk.tar.gz \
+            "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${TRUNK_SHA256}  /tmp/trunk.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xzf /tmp/trunk.tar.gz -C "$HOME/.cargo/bin" trunk
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          trunk --version
+
+      - name: Run native unit tests
+        run: cargo test --workspace --locked
+
+      - name: Check WASM target compiles
+        run: cargo check --workspace --locked --target wasm32-unknown-unknown
+
+      # Build order matters: each `trunk build` wipes its own dist dir.
+      # The shell (crates/app, dist = ../../dist) must be built FIRST and
+      # the exports chunk (crates/exports, dist = ../../dist/exports)
+      # LAST — otherwise the shell build wipes the exports chunk.
+      # There is no Trunk.toml at the repo root (virtual workspace), so
+      # `trunk build` from the root fails; both builds run from their
+      # crate dirs. The shell build also copies firebase-config.json
+      # (written by the step above) into dist/ as a copy-file asset.
+      - name: Build release bundle with Trunk
+        run: |
+          (cd crates/app && trunk build --release)
+          (cd crates/exports && trunk build --release)
+
+      - name: Sanity-check dist output
+        run: |
+          test -f dist/index.html
+          test -f dist/firebase-config.json
+          ls -la dist
+          du -sh dist
+
+      - name: Upload dist as a debug artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.sha }}
+          path: dist
+          retention-days: 7
+
+      # Deploy on pushes only. Pull requests from forks have no access to
+      # CLOUDFLARE_* secrets, so the step would fail there by design.
+      - name: Deploy to Cloudflare Pages
+        if: github.event_name == 'push'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          command: pages deploy dist --project-name benteler-rust-preview --branch ${{ github.ref_name }}
