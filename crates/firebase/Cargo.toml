@@ -1,0 +1,31 @@
+# benteler-firebase — Phase 1 (promoted from Phase 0 Spike 1, unchanged logic)
+# Firebase Auth + Firestore over plain REST from Rust/WASM (Leptos CSR).
+# See src/lib.rs header for endpoints, token lifecycle and the three
+# bug fixes carried over (resource-name commit, JSON-array runQuery parser,
+# 15 s fetch timeout + mutex refactor).
+
+[package]
+name = "benteler-firebase"
+version.workspace = true
+edition.workspace = true
+description = "Firebase Auth + Firestore over REST from Rust/WASM (Phase 0 spike 1, promoted to Phase 1)"
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gloo-net = { workspace = true }
+gloo-storage = { workspace = true }
+gloo-timers = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Window", "Storage", "Document", "console",
+] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+futures = { workspace = true }
+
