@@ -548,20 +548,17 @@ pub fn App() -> impl IntoView {
 
     // --- view ---------------------------------------------------------------
     view! {
-        // Design elevation: sleek 56px header — geometric monogram badge +
-        // short title "Quality Audit" (header.subtitle) on the left, ONLY
-        // the avatar on the right. The v0.1.0 pill is gone from the top
-        // bar (it lives in the Account sheet & footer only).
-        // iPhone fix #2: the login screen has its own Benteler hero
+        // Corporate pivot: pure white 56px header — the official
+        // BENTELER logo (SVG asset, wordmark + triangle) on the left,
+        // ONLY the avatar on the right. No "B" box, no title text, no
+        // version pill in the top bar (it lives in the Account sheet &
+        // footer only). iPhone fix #2: the login screen has its own
         // header, so the top app bar is redundant there — hide it
         // (display:none, out of the flow) until a session exists.
         // Class binding only; no signal or routing change.
         <header class=move || if session.get().is_some() { "app-header".to_string() } else { "app-header app-header-hidden".to_string() }>
             <div class="header-left">
-                <div class="logo">"B"</div>
-                <div class="header-titles">
-                    <h1>{move || domain::t(lang.get(), "header.subtitle")}</h1>
-                </div>
+                <img class="brand-logo" src="benteler-logo.svg" alt="BENTELER" />
             </div>
             <div class="header-right">
                 {move || {
@@ -604,19 +601,18 @@ pub fn App() -> impl IntoView {
                 }
                 if session.get().is_none() {
                     // ---- login view ----
-                    // Design elevation: flagship login — Deep Navy hero
-                    // header (emblem, title, "Kenitra Plant • Daily
-                    // Quality Audit") with the white Sign-In card
-                    // overlapping it by -32px. Handlers/logic unchanged.
+                    // Corporate pivot: NO dark hero box — a calm white
+                    // card on the light canvas: official logo, orange
+                    // slash kicker, bold blue SIGN IN title. The top app
+                    // bar is hidden on this screen (see header above),
+                    // so the card is the only header. Handlers/logic
+                    // unchanged.
                     let on_sign_in = on_sign_in.clone();
                     return view! {
                         <div class="login-view">
-                            <div class="login-hero">
-                                <div class="login-emblem">"B"</div>
-                                <p class="login-hero-title">"BENTELER"</p>
-                                <p class="login-hero-subtitle">"Kenitra Plant • Daily Quality Audit"</p>
-                            </div>
                         <div class="card login-card">
+                            <img class="login-logo" src="benteler-logo.svg" alt="BENTELER" />
+                            <p class="kicker">"Kenitra Plant • Daily Quality Audit"</p>
                             <h2>{move || domain::t(lang.get(), "auth.signin")}</h2>
                             <form on:submit=on_sign_in>
                                 {move || {
@@ -680,6 +676,7 @@ pub fn App() -> impl IntoView {
                                             domain::t(lang.get(), "auth.signin")
                                         }
                                     }}
+                                    {move || if signing_in.get() { "" } else { " →" }}
                                 </button>
                             </form>
                             <p class="note">
@@ -743,38 +740,28 @@ pub fn App() -> impl IntoView {
                         .into_any()
                     }
                     None => {
-                        // Design elevation: Bento home — a compact Navy
-                        // gradient Welcome Hero Card (greeting, role pill,
-                        // plant/connection status) replaces the plain
-                        // stacked "Welcome / Your modules" text; the
-                        // modules label becomes a micro-label above the
-                        // grid. Greeting, role and module order/logic
-                        // are unchanged.
+                        // Corporate pivot: clean WHITE welcome card (no
+                        // dark block) — orange-slash kicker, bold blue
+                        // WELCOME title, Online status + subtle role
+                        // tag. The environment indicator is NOT here
+                        // any more: it lives quietly inside My Account
+                        // only (see the Environment settings row).
+                        // Greeting, role and module order/logic are
+                        // unchanged.
                         let hero_role = role.as_str();
                         view! {
                             <div>
-                                <div class="welcome-hero">
-                                    <div>
-                                        <p class="welcome-hero-eyebrow">"Kenitra Plant • Daily Quality Audit"</p>
-                                        <h2 class="welcome">
-                                            {move || domain::tf(lang.get(), "home.welcome", &profile.get().name, "")}
-                                        </h2>
-                                        <p class="welcome-hero-status">
+                                <div class="card welcome-card">
+                                    <p class="kicker">"Kenitra Plant • Online"</p>
+                                    <h2 class="welcome">
+                                        {move || domain::tf(lang.get(), "home.welcome", &profile.get().name, "")}
+                                    </h2>
+                                    <div class="welcome-meta">
+                                        <p class="welcome-status">
                                             <span class="status-dot" aria-hidden="true"></span>
                                             {move || domain::t(lang.get(), "account.online")}
                                         </p>
-                                    </div>
-                                    // iPhone fix #3: the environment
-                                    // indicator lives in the welcome hero
-                                    // now — a tiny pill under the role
-                                    // pill. Short form only here; the
-                                    // full mode text is in My Account.
-                                    <div class="hero-side">
-                                        <span class="role-pill hero-role">{hero_role}</span>
-                                        <span class="hero-mode">
-                                            <span class="status-dot" aria-hidden="true"></span>
-                                            {move || if mode.get().starts_with("REAL") { "REAL MODE" } else { "MOCK MODE" }}
-                                        </span>
+                                        <span class="role-pill role-tag">{hero_role}</span>
                                     </div>
                                 </div>
                                 <h3 class="modules-label">{move || domain::t(lang.get(), "home.title")}</h3>
@@ -861,8 +848,8 @@ pub fn App() -> impl IntoView {
                 let role = profile.get().role.unwrap_or(Role::Technician);
                 let show_sw = domain::show_switch_view(role);
                 view! {
-                    // Design elevation: floating Liquid Glass dock. The
-                    // Home tab carries the Ice-Blue active pill when no
+                    // Corporate pivot: solid anchored white bottom bar.
+                    // The Home tab carries the orange top accent when no
                     // module is open (class only — no routing change).
                     <nav class="bottom-nav">
                         <button
@@ -963,6 +950,10 @@ pub fn App() -> impl IntoView {
                                 <span>{move || domain::t(lang.get(), "account.version")}</span>
                                 <span class="settings-value">{"v"}{domain::APP_VERSION}</span>
                             </div>
+                            <div class="settings-row">
+                                <span>{move || domain::t(lang.get(), "account.environment")}</span>
+                                <span class="settings-value">{move || mode.get()}</span>
+                            </div>
                             </div>
                             {move || {
                                 if lang_open.get() {
@@ -989,11 +980,10 @@ pub fn App() -> impl IntoView {
                                     view! { <span></span> }.into_any()
                                 }
                             }}
-                            // iPhone fix #3: the full environment text
-                            // ("REAL MODE — test project …") is findable
-                            // here in My Account, now that the standalone
-                            // strip is gone from the top flow.
-                            <p class="note">{move || mode.get()}</p>
+                            // Corporate pivot: the full environment text
+                            // ("REAL MODE — test project …") lives in the
+                            // Environment settings row above, inside My
+                            // Account only — never in the top flow.
                             <button class="signout-btn" on:click=on_sign_out.clone()>
                                 {move || domain::t(lang.get(), "account.signOut")}
                             </button>
