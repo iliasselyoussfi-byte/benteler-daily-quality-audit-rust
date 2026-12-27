@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Kenitra Smart Plant — app icon</title>
+  <!-- Navy canvas (#004A8F) with the white BENTELER triangle mark.
+       Triangle proportions from the official logo SVG viewBox
+       (149.2207 0 30.7793 27.2775): apex top-centre, base full width.
+       SVG version of the generated PNG icons (icon-192/512.png):
+       the PNGs could not be pushed through the GitHub Contents API
+       (binary unsupported), so the deployed preview serves this SVG
+       icon; the PNGs live in the workspace for a future git push. -->
+  <rect width="512" height="512" rx="112" fill="#004A8F"/>
+  <polygon points="256,123 399,389 113,389" fill="#FFFFFF"/>
+</svg>
