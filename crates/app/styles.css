@@ -1,46 +1,49 @@
-/* BENTELER Daily Quality Audit — Phase 1 shell styles.
-   CORPORATE PIVOT (2026-12-27): strictly inspired by the official
-   BENTELER corporate site (benteler.com) — calm, ultra-clean, timeless
-   German industrial UI. All previous "AI-template" decoration is gone:
-   NO gradient hero blocks, NO dot-grid textures, NO Liquid Glass / blur,
-   NO floating dock, NO bubbly 24px cards, NO heavy drop shadows.
-   Palette: Benteler Blue #004A8F (hover #003B73), orange micro-accent
-   #ED6B06, canvas #F4F5F7, pure white surfaces, hairline #E2E6EC.
-   >=44px touch targets, EN/FR only. CSS + presentation only — no
-   Leptos/Firestore logic lives here. */
+/* Kenitra Smart Plant — Daily Quality Audit, Rust shell styles.
+   2026 FLAGSHIP OVERHAUL (2026-12-27): Neutral-First 2026 industrial
+   SaaS / MES standard (shadcn/ui, Linear, modern German plant tools).
+   Kenitra Smart Plant is the primary brand; the official BENTELER logo
+   is a refined corporate endorser mark. Strict color discipline: 95%
+   neutral ink, Benteler Blue #004A8F reserved for the primary CTA,
+   active tab, focus rings and subtle interactive accents, orange
+   #ED6B06 as a micro-accent only. NO gradients, NO dot-grid, NO glass
+   blur, NO heavy shadows, NO ALL-CAPS shouting. Sentence case
+   everywhere. CSS + presentation only — no Leptos/Firestore logic. */
 
 /* --- design tokens --- */
 :root {
+  --canvas: #FAFAFB;
+  --card: #FFFFFF;
+  --ink: #09090B;
+  --ink-soft: #18181B;
+  --secondary: #52525B;
+  --muted: #71717A;
+  --inactive: #71717A;
   --blue: #004A8F;
   --blue-hover: #003B73;
+  --blue-soft: #EFF6FF;
   --orange: #ED6B06;
-  --canvas: #F4F5F7;
-  --card: #FFFFFF;
-  --ink: #1F2937;
-  --muted: #6B7280;
-  --inactive: #4B5563;
-  --line: #E2E6EC;
-  --line-soft: #E5E7EB;
-  --input-border: #D1D5DB;
-  /* Semantic quality status colours — high-contrast, unmistakable. */
-  --ok: #0B7A4B;
-  --ok-bg: #E6F4EC;
-  --warn: #9A6B00;
-  --warn-bg: #FFF4D6;
-  --ng: #B91C1C;
-  --ng-bg: #FDECEC;
-  --emerald: #10B981;
-  --radius-btn: 6px;
-  --radius-card: 8px;
-  --radius-sheet: 10px;
+  --line: #E4E4E7;
+  --line-soft: #F1F1F4;
+  --input-border: #D4D4D8;
+  --chevron: #A1A1AA;
+  --ok: #059669;
+  --ok-bg: #ECFDF5;
+  --warn: #B45309;
+  --warn-bg: #FFFBEB;
+  --ng: #DC2626;
+  --ng-bg: #FEF2F2;
+  --radius-card: 12px;
+  --radius-btn: 8px;
+  --radius-icon: 8px;
+  --radius-badge: 6px;
+  --radius-sheet: 16px;
   --radius-pill: 999px;
-  /* Virtually zero drop shadow — flat hairline surfaces only. */
-  --shadow-flat: 0 1px 2px rgba(0, 0, 0, 0.03);
-  --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  --shadow-flat: 0 1px 2px rgba(9, 9, 11, 0.04);
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; background: var(--canvas); }
 body {
   font-family: var(--font);
   background: var(--canvas);
@@ -50,22 +53,20 @@ body {
   text-rendering: optimizeLegibility;
 }
 #app { min-height: 100dvh; display: flex; flex-direction: column; }
+button { font-family: var(--font); }
 
-/* Industrial data clarity: tabular figures on every number-bearing
-   element so KPIs, percentages, counts and timestamps align cleanly. */
-.version-badge, .role-pill, pre.log, .profile-line,
-.app-footer, .tile-sub, .settings-row {
+/* Tabular figures on every number-bearing element. */
+.version-badge, .role-pill, .role-badge, pre.log, .profile-line,
+.app-footer, .settings-row, .shift-value, .env-pill {
   font-variant-numeric: tabular-nums;
 }
 
-/* Orange-slash section kicker, as on benteler.com:
-   "/ KENITRA PLANT • QUALITY AUDIT" — the slash is the accent. */
+/* Orange-slash section kicker: "/ Kenitra Plant" — the slash is the accent. */
 .kicker {
-  font-size: 11px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted); margin: 0;
+  font-size: 12px; font-weight: 500; color: var(--muted); margin: 0;
 }
 .kicker::before {
-  content: "/"; color: var(--orange); font-weight: 800; margin-right: 6px;
+  content: "/"; color: var(--orange); font-weight: 700; margin-right: 6px;
 }
 
 /* --- sticky header: pure white, flat, 56px --- */
@@ -73,217 +74,238 @@ body {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px;
-  /* iPhone fix #1: flat 56px — no safe-area inset reserved above its
-     content (the old calc(56px + env(safe-area-inset-top)) rendered a
-     large empty white band on notch / Dynamic Island iPhones). */
   height: 56px;
   padding: 0 14px;
   background: #FFFFFF;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
 }
-.header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-/* Official BENTELER logo (SVG asset, wordmark + triangle) — never a
-   plain "B" box. Header 26–30px tall, width auto. */
-.brand-logo { height: 28px; width: auto; display: block; flex: none; }
+.header-left { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
+/* Primary brand: Kenitra Smart Plant, 15–16px / 600 / #09090B. */
+.brand-name {
+  font-size: 16px; font-weight: 600; color: var(--ink);
+  letter-spacing: -0.02em; white-space: nowrap; flex: none;
+}
+/* Subtle vertical hairline between the brand and the endorser mark. */
+.brand-sep { width: 1px; height: 18px; background: var(--line); flex: none; }
+/* Official BENTELER triangle mark (extracted verbatim from the logo
+   SVG, cropped to its own viewBox) — razor-sharp at 18–20px. */
+.brand-triangle { height: 19px; width: auto; display: block; flex: none; }
 .header-right { display: flex; align-items: center; gap: 8px; flex: none; }
-/* Version pill lives in the Account sheet & footer only — never in the
-   top bar. The class is kept for any future non-header use. */
-.version-badge {
-  font-size: 12px; font-weight: 600; color: var(--blue);
-  background: var(--canvas); border: 1px solid var(--line);
-  padding: 4px 8px; border-radius: var(--radius-pill); white-space: nowrap;
-}
 .avatar-btn {
-  position: relative;
-  width: 40px; height: 40px; border-radius: 50%;
-  background: var(--blue);
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--ink);
   color: #fff; border: 0;
-  font-size: 15px; font-weight: 700; cursor: pointer;
+  font-size: 13px; font-weight: 600; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.02em;
   transition: background-color 150ms ease;
 }
-.avatar-btn:hover { background: var(--blue-hover); }
-.online-dot {
-  position: absolute; right: 0; bottom: 2px;
-  width: 12px; height: 12px; border-radius: 50%;
-  background: var(--emerald); border: 2px solid #fff;
-}
+.avatar-btn:hover { background: var(--ink-soft); }
 @media (max-width: 560px) {
-  .app-header { padding: 0 10px; gap: 8px; }
-  .brand-logo { height: 26px; }
+  .app-header { padding: 0 12px; gap: 8px; }
+  .brand-name { font-size: 15px; }
+  .brand-triangle { height: 18px; }
 }
 
 /* --- main --- */
-.app-main { flex: 1; max-width: 720px; width: 100%; margin: 0 auto; padding: 14px 14px 110px; }
-/* iPhone fix #2: the login screen has no bottom bar, so it does not
-   need the 110px clearance — without this the Sign-In card + footer
-   were pushed below one phone screen. */
+.app-main { flex: 1; max-width: 720px; width: 100%; margin: 0 auto; padding: 14px 14px calc(88px + env(safe-area-inset-bottom)); }
 .login-main { padding-bottom: 16px; }
-.status-dot {
-  width: 7px; height: 7px; border-radius: 50%; flex: none;
-  background: var(--emerald);
-}
 .card {
   background: var(--card); border: 1px solid var(--line);
   border-radius: var(--radius-card); padding: 16px;
   margin: 12px 0; box-shadow: var(--shadow-flat);
 }
-.card h2 { color: var(--blue); font-size: 18px; margin: 0 0 12px; letter-spacing: -0.01em; }
-.card h3 { color: var(--blue); font-size: 16px; margin: 0 0 8px; letter-spacing: -0.01em; }
+.card h2 { color: var(--ink); font-size: 18px; margin: 0 0 12px; letter-spacing: -0.025em; }
+.card h3 { color: var(--ink); font-size: 16px; margin: 0 0 8px; letter-spacing: -0.025em; }
 .note { color: var(--muted); font-size: 13px; }
-.error { color: var(--ng); font-size: 14px; font-weight: 600; }
-h3 { color: var(--blue); }
+.error { color: var(--ng); font-size: 14px; font-weight: 500; }
 
-/* --- login: calm white card, no hero box --- */
+/* --- login: crisp white card, strictly left-aligned --- */
 .login-view { padding: 28px 0 0; }
 .login-card {
-  max-width: 440px; margin: 0 auto; padding: 28px 24px;
-  border-radius: var(--radius-sheet);
+  max-width: 400px; margin: 0 auto; padding: 28px 24px;
+  border-radius: var(--radius-card);
+  text-align: left;
 }
-.login-logo { height: 36px; width: auto; display: block; margin: 0 auto 18px; }
-.login-card .kicker { text-align: center; margin-bottom: 14px; }
-.login-card h2 {
-  text-align: center; text-transform: uppercase;
-  color: var(--blue); font-size: 20px; font-weight: 800;
-  letter-spacing: 0.04em; margin: 0 0 18px;
+.login-logo { height: 28px; width: auto; display: block; margin: 0 0 16px; }
+.login-card .kicker { margin-bottom: 10px; }
+.login-card .login-title {
+  font-size: 24px; font-weight: 600; color: var(--ink);
+  letter-spacing: -0.025em; margin: 0 0 6px;
 }
-.field { display: block; margin: 10px 0; }
-.field span {
-  display: block; font-size: 11px; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.08em;
-  margin-bottom: 6px; color: var(--muted);
+.login-subtitle { font-size: 14px; color: var(--muted); margin: 0 0 20px; }
+.field { display: block; margin: 12px 0; }
+.field-label {
+  display: block; font-size: 13px; font-weight: 500; color: var(--ink-soft);
+  margin-bottom: 6px;
 }
+.field-label-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-bottom: 6px;
+}
+.field-label-row .field-label { margin-bottom: 0; }
+.forgot-link {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none;
+  transition: color 150ms ease;
+}
+.forgot-link:hover { color: var(--blue); }
+.forgot-hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
 .field input {
   width: 100%; padding: 11px 14px; font-size: 16px;
   border: 1px solid var(--input-border); border-radius: var(--radius-btn);
-  background: #FFFFFF; min-height: 46px; height: 46px; color: var(--ink);
+  background: #FFFFFF; min-height: 44px; height: 46px; color: var(--ink);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 .field input:focus {
   outline: none; border-color: var(--blue);
-  box-shadow: 0 0 0 2px rgba(0, 74, 143, 0.18);
+  box-shadow: 0 0 0 3px rgba(0, 74, 143, 0.14);
 }
+/* Password field with the eye toggle inside its right edge. */
+.password-wrap { position: relative; }
+.password-wrap input { padding-right: 44px; }
+.password-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; border: 0; border-radius: var(--radius-btn);
+  background: transparent; color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+.password-toggle:hover { color: var(--ink-soft); background: var(--line-soft); }
+.password-toggle .icon { width: 20px; height: 20px; }
 .primary-btn {
   background: var(--blue);
   color: #fff; border: 0; border-radius: var(--radius-btn);
-  padding: 12px 18px; font-size: 16px; font-weight: 600;
+  padding: 12px 18px; font-size: 14px; font-weight: 600;
   min-height: 44px; min-width: 44px; cursor: pointer; margin-top: 8px;
   box-shadow: var(--shadow-flat);
-  transition: background-color 150ms ease;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: background-color 150ms ease, transform 140ms ease;
 }
 .primary-btn:hover { background: var(--blue-hover); }
-.primary-btn:disabled { opacity: 0.55; cursor: default; }
-/* Login CTA: full-width, 50px, solid flat Benteler Blue. */
-.login-card .primary-btn { width: 100%; height: 50px; min-height: 50px; }
-/* "Use email instead": clean minimal secondary button — white fill,
-   hairline border, Benteler Blue text. Never a raw underlined link. */
-.link-btn {
+.primary-btn:active { transform: scale(0.985); }
+.primary-btn:disabled { opacity: 0.55; cursor: default; transform: none; }
+.primary-btn .icon { width: 18px; height: 18px; }
+/* Login CTA: full-width, 46px, solid flat Benteler Blue. */
+.login-card .primary-btn { width: 100%; height: 46px; min-height: 46px; }
+/* "Use email instead": clean full-width neutral ghost button. */
+.ghost-btn {
   display: block; width: 100%;
   background: #FFFFFF; border: 1px solid var(--line);
-  color: var(--blue); font-size: 14px; font-weight: 600;
-  cursor: pointer; padding: 10px 14px; min-height: 44px;
+  color: var(--ink-soft); font-size: 14px; font-weight: 500;
+  cursor: pointer; padding: 10px 14px; height: 44px; min-height: 44px;
   border-radius: var(--radius-btn); text-align: center; text-decoration: none;
-  transition: background-color 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
-.link-btn:hover { background: var(--canvas); }
-/* "Forgot Password?": muted footer note, clean non-underlined navy trigger. */
-.forgot-note { text-align: center; }
-.forgot-note a {
-  color: var(--blue); font-weight: 600; text-decoration: none;
-}
-.forgot-note a:hover { color: var(--blue-hover); }
+.ghost-btn:hover { background: var(--canvas); border-color: var(--input-border); }
 
-/* --- home: clean white welcome card (NO dark block) --- */
-.welcome-card { padding: 18px; margin: 4px 0 16px; }
-.welcome-card .welcome {
-  color: var(--blue); font-size: 19px; font-weight: 800;
-  text-transform: uppercase; letter-spacing: 0.01em;
+/* --- home: editorial greeting directly on the canvas --- */
+.home-greeting { padding: 10px 0 4px; }
+.greeting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 8px 0 10px;
 }
-.welcome-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.welcome-status {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 13px; font-weight: 600; color: var(--muted); margin: 0;
+.greeting-title {
+  font-size: 22px; font-weight: 600; color: var(--ink);
+  letter-spacing: -0.025em; margin: 0; min-width: 0;
 }
-/* Clean subtle role tag — light canvas fill, Benteler Blue text. */
-.role-tag { background: var(--canvas); color: var(--blue); border: 1px solid var(--line); }
-.modules-label {
-  font-size: 11px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted); margin: 0 0 4px;
+/* Connection status, shown ONCE on Home: quiet pill, flush-right. */
+.online-pill {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  font-size: 12px; font-weight: 500; color: var(--ok);
+  background: var(--ok-bg); border-radius: var(--radius-pill);
+  padding: 5px 10px; white-space: nowrap;
 }
-/* Module grid: Audit featured full-width, the rest in a tight 2-col grid. */
-.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 12px 0; }
+.online-pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+/* Subtle role hairline badge. */
+.role-badge {
+  display: inline-block; font-size: 12px; font-weight: 500; color: #3F3F46;
+  background: #F4F4F5; border: 1px solid var(--line);
+  padding: 4px 10px; border-radius: var(--radius-badge); white-space: nowrap;
+}
+
+/* Honest shift summary strip — placeholder "--" values only. */
+.shift-strip {
+  display: flex; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-flat);
+  margin: 14px 0 6px; overflow: hidden;
+}
+.shift-col { flex: 1 1 0; padding: 14px 8px; text-align: center; min-width: 0; }
+.shift-col + .shift-col { border-left: 1px solid var(--line-soft); }
+.shift-value {
+  display: block; font-size: 18px; font-weight: 600; color: var(--muted);
+  letter-spacing: -0.01em; line-height: 1.2;
+}
+.shift-label { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 4px; }
+.shift-caption { font-size: 12px; color: var(--muted); margin: 0 2px 14px; }
+
+/* Modules section: one header row, one quiet "Phase 2 preview" note. */
+.modules-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin: 6px 0 10px;
+}
+.modules-title { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin: 0; }
+.modules-note { font-size: 12px; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 0 0 12px; }
 .tile {
   position: relative;
   background: var(--card); border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  padding: 18px 14px; min-height: 88px; cursor: pointer;
-  display: flex; flex-direction: column; gap: 6px; align-items: flex-start;
+  padding: 14px; min-height: 96px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
   text-align: left; box-shadow: var(--shadow-flat);
   transition: background-color 150ms ease, border-color 150ms ease;
 }
-.tile:hover { background: var(--canvas); border-color: #CBD5E1; }
-.tile:focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 0 2px rgba(0, 74, 143, 0.18); }
-.tile-name { font-size: 16px; font-weight: 700; color: var(--blue); letter-spacing: -0.01em; }
-/* Quiet micro-pill "Phase 2" in the top-right corner of upcoming cards. */
-.tile-sub {
-  position: absolute; top: 10px; right: 10px;
-  font-size: 10px; font-weight: 700; color: var(--muted);
-  background: var(--canvas); border: 1px solid var(--line);
-  padding: 3px 8px; border-radius: var(--radius-pill);
-  text-transform: none; letter-spacing: 0.02em; white-space: nowrap;
-}
-/* Thin-stroke Benteler Blue icons — no pastel icon boxes, no visual noise. */
-.icon { width: 22px; height: 22px; flex: none; }
+.tile:hover { background: var(--canvas); border-color: var(--input-border); }
+.tile:focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0, 74, 143, 0.14); }
 .tile-icon {
   display: flex; align-items: center; justify-content: center;
-  width: 40px; height: 40px; color: var(--blue);
+  width: 36px; height: 36px; border-radius: var(--radius-icon);
+  background: #F4F4F5; color: var(--ink-soft); flex: none;
 }
-.tile-icon .icon { width: 26px; height: 26px; }
-/* Featured Audit card: full-width, horizontal — icon left, title in the
-   middle, clean Benteler Blue chevron on the right. */
-.tile:first-child {
+.tile-icon .icon { width: 20px; height: 20px; }
+.tile-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.tile-name { font-size: 14px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+.tile-sub2 { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.tile-chevron { position: absolute; top: 12px; right: 12px; color: var(--chevron); display: flex; }
+.tile-chevron .icon { width: 18px; height: 18px; }
+/* Featured Audit card: full-width, horizontal. */
+.tile-featured {
   grid-column: 1 / -1;
   flex-direction: row; align-items: center; gap: 14px;
-  padding: 16px 18px; min-height: 76px;
+  padding: 16px; min-height: 76px;
 }
-.tile:first-child .tile-icon { width: 44px; height: 44px; flex: none; }
-.tile:first-child .tile-icon .icon { width: 28px; height: 28px; }
-.tile:first-child .tile-name { font-size: 18px; flex: 1 1 auto; padding-right: 18px; }
-.tile:first-child::after {
-  content: "›"; position: absolute; right: 16px; top: 50%;
-  transform: translateY(-50%);
-  font-size: 26px; font-weight: 400; color: var(--blue); line-height: 1;
-}
-/* The Phase 2 pill must not collide with the chevron on the featured card. */
-.tile:first-child .tile-sub { top: 8px; right: 40px; }
+.tile-featured .tile-icon { width: 38px; height: 38px; background: var(--blue-soft); color: var(--blue); }
+.tile-featured .tile-icon .icon { width: 22px; height: 22px; }
+.tile-featured .tile-name { font-size: 15px; }
+.tile-featured .tile-chevron { position: static; flex: none; margin-left: auto; }
 
-/* --- bottom bar: solid anchored white, zero card overlap --- */
+/* --- bottom bar: solid anchored white --- */
 .bottom-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; justify-content: space-around;
   background: #FFFFFF;
-  border-top: 1px solid var(--line-soft);
-  padding: 0 8px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  height: calc(60px + env(safe-area-inset-bottom));
+  padding: 0 8px env(safe-area-inset-bottom);
 }
 .nav-btn {
   position: relative;
   flex: 1 1 0;
   background: none; border: 0; color: var(--inactive);
-  font-size: 12px; font-weight: 600;
-  min-height: 44px; min-width: 44px; padding: 10px 14px 6px; cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 12px; font-weight: 500;
+  min-height: 44px; min-width: 44px; padding: 8px 14px 6px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   transition: color 150ms ease;
 }
 .nav-btn:hover { color: var(--blue); }
 .nav-btn .icon { width: 22px; height: 22px; }
-/* Active tab: crisp 2px Benteler Orange top accent + Benteler Blue
-   icon/label. Inactive tabs stay calm grey. */
-.nav-btn.active { color: var(--blue); font-weight: 700; }
+/* Active tab: crisp 2px orange bar, 40px wide, centered in its column. */
+.nav-btn.active { color: var(--blue); font-weight: 600; }
 .nav-btn.active::before {
-  content: ""; position: absolute; top: 0; left: 16px; right: 16px;
-  height: 2px; background: var(--orange);
+  content: ""; position: absolute; top: 0; left: 50%;
+  transform: translateX(-50%);
+  width: 40px; height: 2px; background: var(--orange);
 }
 
 /* --- footer --- */
@@ -291,17 +313,13 @@ h3 { color: var(--blue); }
   text-align: center; color: var(--muted); font-size: 12px;
   padding: 8px 12px calc(76px + env(safe-area-inset-bottom));
 }
-/* iPhone fix #2: the login footer has no bottom bar to clear. */
 .app-footer.login-footer { padding-bottom: 16px; }
-/* iPhone fix #2: the top app bar is hidden on the login screen (the
-   login card is the only header there). display:none removes it from
-   the flow entirely — no gap above the card. */
 .app-header-hidden { display: none; }
 
 /* --- sheets (My Account / Switch View): pure white, flat --- */
 .sheet-backdrop {
   position: fixed; inset: 0; z-index: 40;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(9, 9, 11, 0.45);
   display: flex; align-items: flex-end; justify-content: center;
 }
 .sheet {
@@ -313,16 +331,15 @@ h3 { color: var(--blue); }
   padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
   max-height: 85dvh; overflow-y: auto;
 }
-/* iOS grabber handle, centred at the top of the sheet. */
 .sheet-grabber {
   width: 36px; height: 4px; border-radius: var(--radius-pill);
-  background: #CBD5E1; margin: 0 auto 12px; flex: none;
+  background: var(--input-border); margin: 0 auto 12px; flex: none;
 }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
-.sheet-head h2 { color: var(--blue); font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+.sheet-head h2 { color: var(--ink); font-size: 18px; margin: 0; letter-spacing: -0.025em; }
 .close-btn {
   width: 44px; height: 44px; border-radius: 50%; border: 0;
-  background: var(--canvas); color: var(--blue); font-size: 18px; cursor: pointer;
+  background: var(--line-soft); color: var(--ink-soft); font-size: 18px; cursor: pointer;
   transition: background-color 150ms ease;
 }
 .close-btn:hover { background: var(--line); }
@@ -332,65 +349,81 @@ h3 { color: var(--blue); }
   padding: 14px; margin: 14px 0;
 }
 .profile-avatar {
-  position: relative; flex: none;
+  flex: none;
   width: 56px; height: 56px; border-radius: 50%;
-  background: var(--blue); color: #fff;
+  background: var(--ink); color: #fff;
   display: flex; align-items: center; justify-content: center;
-  font-size: 20px; font-weight: 700; letter-spacing: 0.5px;
+  font-size: 20px; font-weight: 600; letter-spacing: 0.02em;
 }
-.profile-name { font-size: 17px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.01em; }
-.profile-line { font-size: 14px; color: #475569; margin: 2px 0; }
+.profile-name { font-size: 17px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.025em; color: var(--ink); }
+.profile-line { font-size: 14px; color: var(--secondary); margin: 2px 0; }
 .role-pill {
-  background: var(--blue); color: #fff; font-size: 12px; font-weight: 700;
+  background: var(--ink); color: #fff; font-size: 12px; font-weight: 600;
   padding: 3px 10px; border-radius: var(--radius-pill);
 }
-/* Clean grouped settings rows (Language + Version + Environment). */
+/* Consistent grouped settings list: every label identical. */
 .settings-group {
-  background: #fff; border: 1px solid var(--line); border-radius: var(--radius-card);
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
   overflow: hidden; margin: 4px 0 8px;
 }
-.lang-row {
-  width: 100%; display: flex; justify-content: space-between; align-items: center;
-  background: #fff; border: 0; border-bottom: 1px solid var(--line);
-  padding: 6px 12px; min-height: 44px; font-size: 15px; cursor: pointer;
-  transition: background-color 150ms ease;
-}
-.lang-row:hover { background: var(--canvas); }
 .settings-row {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding: 12px; min-height: 44px; font-size: 15px; color: var(--ink);
 }
-.settings-row + .settings-row { border-top: 1px solid var(--line); }
-.settings-row .settings-value { color: var(--muted); font-weight: 600; text-align: right; font-size: 13px; overflow-wrap: anywhere; }
-.lang-options { display: flex; flex-direction: column; margin: 4px 0 8px; }
-.lang-option {
-  background: #fff; border: 1px solid var(--line); border-top: 0;
-  padding: 12px; min-height: 44px; font-size: 15px; text-align: left; cursor: pointer;
-  transition: background-color 150ms ease;
+.settings-row + .settings-row { border-top: 1px solid var(--line-soft); }
+/* The fix: Language / Version / Environment / Diagnostics labels share
+   one rule — never link-blue, never a different size or weight. */
+.settings-label { color: #18181B; font-size: 14px; font-weight: 500; flex: none; }
+.settings-value { color: var(--secondary); font-weight: 500; text-align: right; font-size: 13px; overflow-wrap: anywhere; }
+/* Language: styled neutral <select>, no iOS default link-blue. */
+.lang-select {
+  appearance: none; -webkit-appearance: none;
+  background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>") no-repeat right 2px center;
+  border: 0; color: var(--secondary); font-size: 14px; font-weight: 500;
+  padding: 6px 18px 6px 6px; cursor: pointer; border-radius: var(--radius-btn);
+  max-width: 55%;
 }
-.lang-option:hover { background: var(--canvas); }
-/* Clean understated destructive button — soft tint, no heavy border. */
+.lang-select:focus { outline: none; box-shadow: 0 0 0 3px rgba(0, 74, 143, 0.14); }
+/* Environment: SINGLE-LINE pill — small emerald dot + "Test · rust-spike". */
+.env-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #F4F4F5; border-radius: var(--radius-pill);
+  padding: 5px 10px; font-size: 12px; font-weight: 500; color: #3F3F46;
+  white-space: nowrap; max-width: 100%; overflow: hidden;
+}
+.env-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+/* Diagnostics: compact Export sample action. */
+.diag-btn {
+  background: #fff; border: 1px solid var(--line); border-radius: var(--radius-btn);
+  color: var(--ink-soft); font-size: 13px; font-weight: 500;
+  padding: 8px 12px; min-height: 36px; cursor: pointer; white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.diag-btn:hover { background: var(--canvas); border-color: var(--input-border); }
+.diag-btn:disabled { opacity: 0.55; cursor: default; }
+.export-status { font-size: 12px; color: var(--muted); margin: 8px 2px 0; }
+/* Clean understated destructive button — soft tint, no harsh border. */
 .signout-btn {
-  width: 100%; background: #FEF2F2; color: #DC2626; border: 0;
-  border-radius: var(--radius-btn); padding: 12px; font-size: 16px; font-weight: 600;
-  min-height: 44px; cursor: pointer; margin-top: 14px;
+  width: 100%; background: var(--ng-bg); color: var(--ng); border: 0;
+  border-radius: var(--radius-btn); padding: 12px; font-size: 15px; font-weight: 500;
+  height: 44px; min-height: 44px; cursor: pointer; margin-top: 14px;
   transition: background-color 150ms ease;
 }
 .signout-btn:hover { background: #FEE2E2; }
+/* Quiet corporate endorser stamp at the bottom of the sheet. */
+.sheet-logo { height: 18px; width: auto; display: block; margin: 18px auto 4px; opacity: 0.72; }
 .switch-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .switch-option {
   background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-btn);
-  padding: 14px; min-height: 44px; font-size: 16px; font-weight: 600;
-  color: var(--blue); text-align: left; cursor: pointer;
+  padding: 14px; min-height: 44px; font-size: 15px; font-weight: 500;
+  color: var(--ink-soft); text-align: left; cursor: pointer;
   display: flex; align-items: center; gap: 10px;
   transition: background-color 150ms ease;
 }
-.switch-option:hover { background: #E8EDF3; }
+.switch-option:hover { background: var(--line-soft); }
 
-/* --- log panel (fix #2: only rendered when ?debug=1) --- */
+/* --- log panel (only rendered when ?debug=1) --- */
 .log-card { margin-top: 20px; }
-/* Fix #6: log lines must NOT break mid-token. Long lines scroll
-   horizontally instead; the panel has NO cramped inner scrollbar. */
 pre.log {
   background: var(--canvas); padding: 10px; border-radius: var(--radius-btn);
   overflow-x: auto; overflow-y: visible; font-size: 12px;
