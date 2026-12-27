@@ -1,0 +1,30 @@
+{
+  "tech_signin_ms": 340,
+  "manager_signin_ms": 322,
+  "admin_signin_ms": 375,
+  "tech_delete_audits": {
+    "status": 403,
+    "ms": 1213
+  },
+  "manager_delete_audits": {
+    "status": 403,
+    "ms": 1501
+  },
+  "tech_create_audits_no_stamp": {
+    "status": 403,
+    "ms": 1233
+  },
+  "tech_read_own_user_doc": {
+    "status": 200,
+    "ms": 1244
+  },
+  "tech_read_admin_user_doc": {
+    "status": 403,
+    "ms": 1374
+  },
+  "manager_read_admin_user_doc": {
+    "status": 403,
+    "ms": 1637
+  }
+}
+DENIAL PROBE: PASS
