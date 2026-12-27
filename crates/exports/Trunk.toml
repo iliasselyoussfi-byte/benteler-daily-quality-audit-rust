@@ -1,0 +1,11 @@
+# Trunk config for the exports chunk (built separately from the shell).
+[build]
+target = "index.html"
+dist = "../../dist/exports"
+# filehash MUST stay false: the app shell dynamically imports this chunk
+# by its stable name (`./exports/benteler-exports.js`, see the inline
+# module script in crates/app/index.html). With hashing on, Trunk renames
+# the glue to benteler-exports-<hash>.js and the import 404s (caught by
+# the Phase 1 gate: "Failed to fetch dynamically imported module").
+filehash = false
+# Release profile is selected on the command line (`trunk build --release`).
