@@ -210,7 +210,9 @@ pub const STRINGS: &[Str] = &[
     Str { key: "nav.menu", en: "Menu", fr: "Menu" },
     // --- modules (live wording) ---
     Str { key: "modules.audit", en: "Audit", fr: "Audit" },
-    Str { key: "modules.macro", en: "Macro", fr: "Macro" },
+    // Fix #4: tile is "Macro Lab" in both languages, as in the live app
+    // (auth-sync.js: perm.macro / switch.macroTech = "Macro Lab" EN and FR).
+    Str { key: "modules.macro", en: "Macro Lab", fr: "Macro Lab" },
     Str { key: "modules.dashboard", en: "Dashboard", fr: "Tableau de bord" },
     Str { key: "modules.history", en: "History", fr: "Historique" }, // NEW (live uses nav.history)
     Str { key: "menu.admin", en: "Admin Panel", fr: "Panneau Admin" },
@@ -219,7 +221,7 @@ pub const STRINGS: &[Str] = &[
     Str { key: "menu.switch", en: "Switch View", fr: "Changer de vue" },
     Str { key: "menu.language", en: "Language", fr: "Langue" },
     Str { key: "menu.switchToAudit", en: "Switch to Audit", fr: "Basculer vers Audit" },
-    Str { key: "menu.switchToMacro", en: "Switch to Macro", fr: "Basculer vers Macro" },
+    Str { key: "menu.switchToMacro", en: "Switch to Macro Lab", fr: "Basculer vers Macro Lab" },
     // --- auth (live wording) ---
     Str { key: "auth.signin", en: "Sign In", fr: "Se connecter" },
     Str { key: "auth.matricule", en: "Matricule / Employee ID", fr: "Matricule / ID employé" },
@@ -232,7 +234,10 @@ pub const STRINGS: &[Str] = &[
     Str { key: "auth.useEmail", en: "Use email instead", fr: "Utiliser l'e-mail" }, // NEW
     Str { key: "auth.useMatricule", en: "Use matricule instead", fr: "Utiliser le matricule" }, // NEW
     Str { key: "auth.email", en: "Email", fr: "E-mail" }, // NEW
-    Str { key: "auth.testOnly", en: "Test accounts only — matricules 001 / 002 / 003.", fr: "Comptes de test uniquement — matricules 001 / 002 / 003." }, // NEW
+    // NOTE (fix #3): the old "auth.testOnly" string ("Test accounts only —
+    // matricules 001 / 002 / 003.") was deleted on purpose — the login
+    // screen must not advertise the test accounts. The matricule->email
+    // mapping itself stays in test_email_for_matricule() above.
     Str { key: "auth.signingIn", en: "Signing in…", fr: "Connexion…" }, // NEW
     // --- my account (live wording) ---
     Str { key: "account.title", en: "My Account", fr: "Mon compte" },
@@ -286,6 +291,36 @@ pub fn tf(lang: Lang, key: &str, name: &str, value: &str) -> String {
         .replace("{name}", name)
         .replace("{n}", value)
         .replace("{version}", value)
+}
+
+/// Avatar initials from a display name (fix #7): first letter of the
+/// first two words, upper-cased. "Test Admin" -> "TA", "Test Manager" ->
+/// "TM", "Test Tech" -> "TT". A single word gives one initial, an empty
+/// name gives "?". Previously the UI used only the first character, so
+/// all three test users showed a plain "T".
+pub fn avatar_initials(name: &str) -> String {
+    let mut initials = String::new();
+    for word in name.split_whitespace().take(2) {
+        if let Some(ch) = word.chars().next() {
+            initials.extend(ch.to_uppercase());
+        }
+    }
+    if initials.is_empty() {
+        "?".to_string()
+    } else {
+        initials
+    }
+}
+
+/// Whether the debug Log panel may be shown (fix #2): only when the URL
+/// query string carries `debug=1` (e.g. `?debug=1`). Default is off, so
+/// normal users never see the diagnostic log. `query` is the raw
+/// `window.location.search` value, with or without the leading `?`.
+pub fn debug_mode_enabled(query: &str) -> bool {
+    query
+        .trim_start_matches('?')
+        .split('&')
+        .any(|pair| pair == "debug=1")
 }
 
 // ===========================================================================
@@ -450,6 +485,64 @@ mod tests {
         assert_eq!(Lang::En.code(), "en");
         assert_eq!(Lang::Fr.code(), "fr");
         assert_eq!(Lang::STORAGE_KEY, "benteler_lang");
+    }
+
+    #[test]
+    fn macro_lab_label_both_languages() {
+        // Fix #4: the tile is "Macro Lab" in EN and in FR, as in the live
+        // app (auth-sync.js perm.macro / switch.macroTech).
+        assert_eq!(t(Lang::En, "modules.macro"), "Macro Lab");
+        assert_eq!(t(Lang::Fr, "modules.macro"), "Macro Lab");
+        assert_eq!(
+            t(Lang::En, Module::MacroLab.name_key()),
+            "Macro Lab"
+        );
+        assert_eq!(t(Lang::En, "menu.switchToMacro"), "Switch to Macro Lab");
+        assert_eq!(t(Lang::Fr, "menu.switchToMacro"), "Basculer vers Macro Lab");
+    }
+
+    #[test]
+    fn no_test_account_advertising_string() {
+        // Fix #3: no UI string may advertise the test accounts / matricules.
+        for s in STRINGS {
+            assert_ne!(s.key, "auth.testOnly");
+            assert!(
+                !s.en.contains("Test accounts only") && !s.fr.contains("Comptes de test"),
+                "test-account advertising still present in {}",
+                s.key
+            );
+            assert!(
+                !s.en.contains("001 / 002 / 003") && !s.fr.contains("001 / 002 / 003"),
+                "test matricules advertised in {}",
+                s.key
+            );
+        }
+    }
+
+    #[test]
+    fn avatar_initials_two_letters() {
+        // Fix #7: proper initials, not a single "T" for every test user.
+        assert_eq!(avatar_initials("Test Admin"), "TA");
+        assert_eq!(avatar_initials("Test Manager"), "TM");
+        assert_eq!(avatar_initials("Test Tech"), "TT");
+        assert_eq!(avatar_initials("Adam"), "A");
+        assert_eq!(avatar_initials(""), "?");
+        assert_eq!(avatar_initials("  "), "?");
+        assert_eq!(avatar_initials("omar boukhacha"), "OB");
+        assert_eq!(avatar_initials("Jean-Luc Picard"), "JP");
+    }
+
+    #[test]
+    fn debug_mode_only_with_debug_1() {
+        // Fix #2: the Log panel is off by default, on only with ?debug=1.
+        assert!(debug_mode_enabled("?debug=1"));
+        assert!(debug_mode_enabled("debug=1"));
+        assert!(debug_mode_enabled("?foo=2&debug=1"));
+        assert!(!debug_mode_enabled(""));
+        assert!(!debug_mode_enabled("?"));
+        assert!(!debug_mode_enabled("?debug=0"));
+        assert!(!debug_mode_enabled("?debug=true"));
+        assert!(!debug_mode_enabled("?debug=12"));
     }
 
     #[test]
