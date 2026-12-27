@@ -1,0 +1,41 @@
+B
+BENTELER — Daily Quality Audit
+
+Quality Audit
+
+v0.1.0
+T
+
+REAL MODE — test project benteler-rust-spike
+
+Welcome, Test Tech!
+Your modules
+Audit
+Coming in Phase 2
+Macro
+Coming in Phase 2
+History
+Coming in Phase 2
+Export (sample)
+
+Loads the export module on demand and generates a sample Daily Audit PDF + XLSX.
+
+Generate sample export
+
+Sample PDF + XLSX downloaded.
+
+Log
+[2026-12-27T00:31:25.948Z] boot: fetching firebase-config.json…
+[2026-12-27T00:31:25.973Z] real mode: project benteler-rust-spike; trying session restore…
+[2026-12-27T00:31:25.973Z] no restored session (session expired — sign in again) — sign in below
+[2026-12-27T00:31:26.065Z] offline store ready (benteler-offline v1)
+[2026-12-27T00:31:29.384Z] sign-in OK uid=0NMtMgi8whfqZOdNz8DNbilCINH3 email=tech@test.local (519ms)
+[2026-12-27T00:31:32.698Z] profile: name=Test Tech matricule=003 role=Technician
+[2026-12-27T00:31:33.553Z] language: fr
+[2026-12-27T00:31:34.865Z] language: en
+[2026-12-27T00:31:36.743Z] export chunk loaded (64ms)
+[2026-12-27T00:31:36.790Z] export sample OK pdf=2283 bytes xlsx=5989 bytes
+BENTELER Daily Quality Audit · v0.1.0
+Home
+Switch View
+My Account
