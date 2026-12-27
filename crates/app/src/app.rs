@@ -552,7 +552,11 @@ pub fn App() -> impl IntoView {
         // short title "Quality Audit" (header.subtitle) on the left, ONLY
         // the avatar on the right. The v0.1.0 pill is gone from the top
         // bar (it lives in the Account sheet & footer only).
-        <header class="app-header">
+        // iPhone fix #2: the login screen has its own Benteler hero
+        // header, so the top app bar is redundant there — hide it
+        // (display:none, out of the flow) until a session exists.
+        // Class binding only; no signal or routing change.
+        <header class=move || if session.get().is_some() { "app-header".to_string() } else { "app-header app-header-hidden".to_string() }>
             <div class="header-left">
                 <div class="logo">"B"</div>
                 <div class="header-titles">
@@ -583,11 +587,13 @@ pub fn App() -> impl IntoView {
             </div>
         </header>
 
-        <main class="app-main">
-            // Design elevation: the heavy dark-blue REAL MODE bar is now a
-            // whisper-quiet 24px status pill (pulsing emerald dot, #EBF3FA
-            // tint). The text itself is unchanged.
-            <p class="mode-banner"><span class="status-dot" aria-hidden="true"></span>{move || mode.get()}</p>
+        // iPhone fix #2: the login screen has no bottom dock, so it
+        // uses .login-main (16px bottom clearance instead of 110px).
+        // Class binding only.
+        <main class=move || if session.get().is_some() { "app-main".to_string() } else { "app-main login-main".to_string() }>
+            // iPhone fix #3: no standalone REAL MODE strip in the top
+            // flow — the indicator is a tiny pill in the welcome hero
+            // and the full text is in My Account.
 
             {move || {
                 if !booted.get() {
@@ -758,7 +764,18 @@ pub fn App() -> impl IntoView {
                                             {move || domain::t(lang.get(), "account.online")}
                                         </p>
                                     </div>
-                                    <span class="role-pill hero-role">{hero_role}</span>
+                                    // iPhone fix #3: the environment
+                                    // indicator lives in the welcome hero
+                                    // now — a tiny pill under the role
+                                    // pill. Short form only here; the
+                                    // full mode text is in My Account.
+                                    <div class="hero-side">
+                                        <span class="role-pill hero-role">{hero_role}</span>
+                                        <span class="hero-mode">
+                                            <span class="status-dot" aria-hidden="true"></span>
+                                            {move || if mode.get().starts_with("REAL") { "REAL MODE" } else { "MOCK MODE" }}
+                                        </span>
+                                    </div>
                                 </div>
                                 <h3 class="modules-label">{move || domain::t(lang.get(), "home.title")}</h3>
                                 <div class="tiles">
@@ -833,7 +850,9 @@ pub fn App() -> impl IntoView {
             }}
         </main>
 
-        <footer class="app-footer">
+        // iPhone fix #2: the login footer has no dock to clear.
+        // Class binding only.
+        <footer class=move || if session.get().is_some() { "app-footer".to_string() } else { "app-footer login-footer".to_string() }>
             {move || domain::tf(lang.get(), "footer.version", "", domain::APP_VERSION)}
         </footer>
 
@@ -970,6 +989,11 @@ pub fn App() -> impl IntoView {
                                     view! { <span></span> }.into_any()
                                 }
                             }}
+                            // iPhone fix #3: the full environment text
+                            // ("REAL MODE — test project …") is findable
+                            // here in My Account, now that the standalone
+                            // strip is gone from the top flow.
+                            <p class="note">{move || mode.get()}</p>
                             <button class="signout-btn" on:click=on_sign_out.clone()>
                                 {move || domain::t(lang.get(), "account.signOut")}
                             </button>
