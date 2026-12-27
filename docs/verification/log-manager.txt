@@ -1,0 +1,8 @@
+[2026-12-27T00:31:51.662Z] boot: fetching firebase-config.json…
+[2026-12-27T00:31:51.665Z] real mode: project benteler-rust-spike; trying session restore…
+[2026-12-27T00:31:51.665Z] no restored session (session expired — sign in again) — sign in below
+[2026-12-27T00:31:51.670Z] offline store ready (benteler-offline v1)
+[2026-12-27T00:31:53.397Z] sign-in OK uid=WrSbEIZwYpZQ58isRCTI8vAIS6T2 email=manager@test.local (242ms)
+[2026-12-27T00:31:54.713Z] profile: name=Test Manager matricule=002 role=Manager
+[2026-12-27T00:31:56.738Z] language: fr
+[2026-12-27T00:31:58.047Z] language: en
