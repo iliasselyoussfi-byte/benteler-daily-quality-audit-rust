@@ -19,3 +19,6 @@ BOTH LOADED TOTAL: raw=3676244 gzip=1449557 brotli=1099478 (1.382 MiB gzip)
 
 # Corporate pivot (2026-12-27, local build, v0.1.0 kept):
 # shell wasm 486414 raw / 191447 gzip; shell TOTAL gzip 210910 B = 0.201 MiB (was 208762 B / 0.199 MiB — logo SVG asset adds ~4 KB gzip, CSS slightly smaller; still far under the <=1 MiB target). Exports chunk unchanged (lazy-loaded).
+
+# 2026 flagship overhaul (2026-12-27, local build, v0.1.0 kept):
+# shell wasm 501351 raw / 195971 gzip; shell TOTAL gzip 217440 B = 0.207 MiB (was 210910 B / 0.201 MiB — +6.5 KB gzip for the triangle SVG asset + Neutral-First CSS; still far under the <=1 MiB target). Exports chunk unchanged (lazy-loaded).
