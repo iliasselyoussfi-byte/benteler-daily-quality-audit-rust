@@ -245,6 +245,7 @@ pub const STRINGS: &[Str] = &[
     Str { key: "account.signOut", en: "Sign Out / Switch Account", fr: "Se déconnecter / Changer de compte" },
     Str { key: "account.online", en: "Online", fr: "En ligne" }, // NEW
     Str { key: "account.version", en: "Version", fr: "Version" }, // NEW
+    Str { key: "account.environment", en: "Environment", fr: "Environnement" }, // NEW (corporate pivot: REAL MODE row in My Account)
     Str { key: "account.role", en: "Role", fr: "Rôle" }, // NEW
     // --- home / placeholders (NEW) ---
     Str { key: "home.title", en: "Your modules", fr: "Vos modules" },
