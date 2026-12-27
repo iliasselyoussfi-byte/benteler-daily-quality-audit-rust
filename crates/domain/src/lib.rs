@@ -139,6 +139,420 @@ pub fn show_switch_view(role: Role) -> bool {
 }
 
 // ===========================================================================
+// View mode + role-aware bottom navigation (v0.2.0-preview)
+// ===========================================================================
+
+/// Which daily view the user is working in. Audit view is the default;
+/// Macro view puts Macro Lab first (the live app's "Macro Tech" view).
+/// The bottom tab bar is derived from this + the role — never hardcoded
+/// in the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ViewMode {
+    Audit,
+    Macro,
+}
+
+/// Module tabs for the bottom bar, in order, EXCLUDING Home (the UI
+/// always prepends the Home tab, so the bar is Home + these three).
+/// - Admin / Manager, Audit view: Audit | Dashboard | History
+/// - Technician, Audit view: Audit | Macro Lab | History
+/// - Any role, Macro view: Macro Lab | History | Audit
+/// Admin Panel is deliberately NOT a tab: it lives in its own
+/// Administration section on Home (Admin only).
+pub fn bottom_nav_tabs(role: Role, view: ViewMode) -> &'static [Module] {
+    match view {
+        ViewMode::Macro => &[Module::MacroLab, Module::History, Module::Audit],
+        ViewMode::Audit => match role {
+            Role::Admin | Role::Manager => {
+                &[Module::Audit, Module::Dashboard, Module::History]
+            }
+            Role::Technician => &[Module::Audit, Module::MacroLab, Module::History],
+        },
+    }
+}
+
+// ===========================================================================
+// Shift (v0.2.0-preview) — pure domain helper, unit-tested
+// ===========================================================================
+
+/// Plant shift, from the hour of day (local time):
+/// Shift 1 · 06:00–14:00, Shift 2 · 14:00–22:00, Shift 3 · 22:00–06:00.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Shift {
+    Shift1,
+    Shift2,
+    Shift3,
+}
+
+impl Shift {
+    /// `hour` is 0–23 (local). Out-of-range hours fall through to Shift 3
+    /// (night), never panic.
+    pub fn from_hour(hour: u8) -> Self {
+        match hour {
+            6..=13 => Shift::Shift1,
+            14..=21 => Shift::Shift2,
+            _ => Shift::Shift3,
+        }
+    }
+
+    pub fn number(&self) -> u8 {
+        match self {
+            Shift::Shift1 => 1,
+            Shift::Shift2 => 2,
+            Shift::Shift3 => 3,
+        }
+    }
+
+    /// "Shift 1" — same wording EN and FR, as in the live app.
+    pub fn label(&self) -> String {
+        format!("Shift {}", self.number())
+    }
+
+    /// "06:00–14:00" etc. (mono, in the UI).
+    pub fn window(&self) -> &'static str {
+        match self {
+            Shift::Shift1 => "06:00–14:00",
+            Shift::Shift2 => "14:00–22:00",
+            Shift::Shift3 => "22:00–06:00",
+        }
+    }
+}
+
+/// Current shift from an hour of day. Thin wrapper so call sites read
+/// `current_shift(hour)` instead of the enum constructor.
+pub fn current_shift(hour: u8) -> Shift {
+    Shift::from_hour(hour)
+}
+
+// ===========================================================================
+// Appearance theme (v0.2.0-preview)
+// ===========================================================================
+
+/// Light / dark appearance. `System` follows the OS
+/// (`prefers-color-scheme`). Persisted in localStorage under
+/// `Theme::STORAGE_KEY`; the UI resolves it to a concrete theme at boot
+/// (and on change) via `is_dark(system_dark)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const STORAGE_KEY: &'static str = "ksp_theme";
+
+    pub fn from_code(code: &str) -> Self {
+        match code {
+            "light" => Theme::Light,
+            "dark" => Theme::Dark,
+            _ => Theme::System,
+        }
+    }
+
+    pub fn code(&self) -> &'static str {
+        match self {
+            Theme::System => "system",
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+
+    /// Resolve to a concrete dark/light choice. `system_dark` is the
+    /// OS `prefers-color-scheme: dark` value at call time.
+    pub fn is_dark(&self, system_dark: bool) -> bool {
+        match self {
+            Theme::Dark => true,
+            Theme::Light => false,
+            Theme::System => system_dark,
+        }
+    }
+}
+
+// ===========================================================================
+// Audit workbench — local draft only (v0.2.0-preview)
+// ===========================================================================
+//
+// Phase 2 taste, client-side ONLY: the draft lives in localStorage and
+// nothing is written to Firestore (neither the test project nor
+// production). The structs are typed + serde so the next phase can swap
+// the localStorage persistence for IndexedDB / Firestore sync without
+// changing the UI. localStorage keys live here so the app and the tests
+// agree on them.
+
+/// localStorage key for the in-progress audit draft.
+pub const DRAFT_KEY: &str = "ksp_audit_draft_v1";
+/// localStorage key for locally completed preview checks (shown in History).
+pub const COMPLETED_KEY: &str = "ksp_audit_history_v1";
+
+/// Inspection station (context selector on the Audit workbench).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Station {
+    Op200,
+    Inline3d,
+    Gp12,
+    Macrocut,
+}
+
+impl Station {
+    pub fn all() -> [Station; 4] {
+        [Station::Op200, Station::Inline3d, Station::Gp12, Station::Macrocut]
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Station::Op200 => "OP 200",
+            Station::Inline3d => "Inline 3D",
+            Station::Gp12 => "GP12",
+            Station::Macrocut => "Macrocut",
+        }
+    }
+}
+
+/// Part reference (context selector on the Audit workbench). Labels are
+/// the live app's project short names; the UI renders them in .mono.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PartRef {
+    Flca,
+    Fsf,
+    CExt,
+    Rtb,
+    FrontBumper,
+    RearBumper,
+}
+
+impl PartRef {
+    pub fn all() -> [PartRef; 6] {
+        [
+            PartRef::Flca,
+            PartRef::Fsf,
+            PartRef::CExt,
+            PartRef::Rtb,
+            PartRef::FrontBumper,
+            PartRef::RearBumper,
+        ]
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            PartRef::Flca => "FLCA",
+            PartRef::Fsf => "FSF",
+            PartRef::CExt => "CExt",
+            PartRef::Rtb => "RTB",
+            PartRef::FrontBumper => "Front Bumper",
+            PartRef::RearBumper => "Rear Bumper",
+        }
+    }
+}
+
+/// Verdict for one inspection check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CheckStatus {
+    Ok,
+    Rework,
+    Ng,
+}
+
+impl CheckStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CheckStatus::Ok => "OK",
+            CheckStatus::Rework => "Rework",
+            CheckStatus::Ng => "NG",
+        }
+    }
+}
+
+/// One default inspection check for a station, in both languages.
+pub struct CheckDef {
+    pub id: &'static str,
+    pub en: &'static str,
+    pub fr: &'static str,
+}
+
+const CHECKS_OP200: &[CheckDef] = &[
+    CheckDef { id: "weld-seam", en: "Weld seam", fr: "Cordon de soudure" },
+    CheckDef { id: "dimensions", en: "Dimensions", fr: "Dimensions" },
+    CheckDef { id: "surface", en: "Surface", fr: "Surface" },
+    CheckDef { id: "marking", en: "Marking", fr: "Marquage" },
+];
+const CHECKS_INLINE3D: &[CheckDef] = &[
+    CheckDef { id: "dimensions", en: "Dimensions", fr: "Dimensions" },
+    CheckDef { id: "surface", en: "Surface", fr: "Surface" },
+    CheckDef { id: "fixation", en: "Fixation", fr: "Fixation" },
+    CheckDef { id: "marking", en: "Marking", fr: "Marquage" },
+];
+const CHECKS_GP12: &[CheckDef] = &[
+    CheckDef { id: "containment", en: "Containment", fr: "Confinement" },
+    CheckDef { id: "dimensions", en: "Dimensions", fr: "Dimensions" },
+    CheckDef { id: "surface", en: "Surface", fr: "Surface" },
+    CheckDef { id: "marking", en: "Marking", fr: "Marquage" },
+];
+const CHECKS_MACROCUT: &[CheckDef] = &[
+    CheckDef { id: "weld-seam", en: "Weld seam", fr: "Cordon de soudure" },
+    CheckDef { id: "macro-etch", en: "Macro etch", fr: "Attaque macro" },
+    CheckDef { id: "dimensions", en: "Dimensions", fr: "Dimensions" },
+    CheckDef { id: "surface", en: "Surface", fr: "Surface" },
+];
+
+/// The 4 default checks for a station.
+pub fn default_checks(station: Station) -> &'static [CheckDef] {
+    match station {
+        Station::Op200 => CHECKS_OP200,
+        Station::Inline3d => CHECKS_INLINE3D,
+        Station::Gp12 => CHECKS_GP12,
+        Station::Macrocut => CHECKS_MACROCUT,
+    }
+}
+
+/// Label for a check id in a language (falls back to the id itself so a
+/// stale draft never shows a blank row).
+pub fn check_label(check_id: &str, station: Station, lang: Lang) -> String {
+    for def in default_checks(station) {
+        if def.id == check_id {
+            return match lang {
+                Lang::En => def.en.to_string(),
+                Lang::Fr => def.fr.to_string(),
+            };
+        }
+    }
+    check_id.to_string()
+}
+
+/// State of one check inside a draft.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditCheckState {
+    pub check_id: String,
+    pub status: Option<CheckStatus>,
+    pub note: String,
+    pub qty: u32,
+}
+
+impl AuditCheckState {
+    pub fn fresh(check_id: &str) -> Self {
+        AuditCheckState { check_id: check_id.to_string(), status: None, note: String::new(), qty: 1 }
+    }
+}
+
+/// Summary counts for a draft / completed check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftSummary {
+    pub ok: usize,
+    pub rework: usize,
+    pub ng: usize,
+    pub done: usize,
+    pub total: usize,
+    /// Whole-percent completion (0–100).
+    pub pct: u8,
+}
+
+/// In-progress audit draft (localStorage only — see module docs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditDraft {
+    pub station: Station,
+    pub part_ref: PartRef,
+    pub checks: Vec<AuditCheckState>,
+    /// ISO timestamp of the last local save (display only).
+    pub updated_at: String,
+}
+
+impl AuditDraft {
+    pub fn fresh(station: Station, part_ref: PartRef) -> Self {
+        AuditDraft {
+            station,
+            part_ref,
+            checks: default_checks(station)
+                .iter()
+                .map(|d| AuditCheckState::fresh(d.id))
+                .collect(),
+            updated_at: String::new(),
+        }
+    }
+
+    /// Switch station: the check list is rebuilt for the new station
+    /// (checks are per-station), the part is kept.
+    pub fn set_station(&mut self, station: Station) {
+        if self.station != station {
+            self.station = station;
+            self.checks = default_checks(station)
+                .iter()
+                .map(|d| AuditCheckState::fresh(d.id))
+                .collect();
+        }
+    }
+
+    pub fn set_status(&mut self, check_id: &str, status: CheckStatus) {
+        if let Some(c) = self.checks.iter_mut().find(|c| c.check_id == check_id) {
+            c.status = Some(status);
+        }
+    }
+
+    pub fn set_note(&mut self, check_id: &str, note: String) {
+        if let Some(c) = self.checks.iter_mut().find(|c| c.check_id == check_id) {
+            c.note = note;
+        }
+    }
+
+    pub fn set_qty(&mut self, check_id: &str, qty: u32) {
+        if let Some(c) = self.checks.iter_mut().find(|c| c.check_id == check_id) {
+            c.qty = qty.clamp(1, 99);
+        }
+    }
+
+    pub fn summary(&self) -> DraftSummary {
+        let mut s = DraftSummary { ok: 0, rework: 0, ng: 0, done: 0, total: self.checks.len(), pct: 0 };
+        for c in &self.checks {
+            match c.status {
+                Some(CheckStatus::Ok) => s.ok += 1,
+                Some(CheckStatus::Rework) => s.rework += 1,
+                Some(CheckStatus::Ng) => s.ng += 1,
+                None => {}
+            }
+        }
+        s.done = s.ok + s.rework + s.ng;
+        if s.total > 0 {
+            s.pct = ((s.done as u64 * 100) / s.total as u64) as u8;
+        }
+        s
+    }
+
+    pub fn is_complete(&self) -> bool {
+        !self.checks.is_empty() && self.checks.iter().all(|c| c.status.is_some())
+    }
+}
+
+/// A locally completed preview check, shown in History with a
+/// "Local preview" tag. Never synced — Phase 2 replaces this with
+/// Firestore-backed history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompletedCheck {
+    pub id: String,
+    pub station: Station,
+    pub part_ref: PartRef,
+    pub ok: usize,
+    pub rework: usize,
+    pub ng: usize,
+    pub total: usize,
+    pub completed_at: String,
+}
+
+impl CompletedCheck {
+    pub fn from_draft(id: String, draft: &AuditDraft, completed_at: String) -> Self {
+        let s = draft.summary();
+        CompletedCheck {
+            id,
+            station: draft.station,
+            part_ref: draft.part_ref,
+            ok: s.ok,
+            rework: s.rework,
+            ng: s.ng,
+            total: s.total,
+            completed_at,
+        }
+    }
+}
+
+// ===========================================================================
 // Phase 1 test accounts — matricule -> email mapping (TEST-ONLY)
 // ===========================================================================
 //
@@ -247,8 +661,13 @@ pub const STRINGS: &[Str] = &[
     // 2026 overhaul: sentence case everywhere — "Sign in", not "SIGN IN".
     Str { key: "auth.signin", en: "Sign in", fr: "Se connecter" },
     Str { key: "auth.kicker", en: "Daily Quality Audit", fr: "Audit qualité quotidien" },
-    Str { key: "auth.signinSubtitle", en: "Sign in to continue", fr: "Connectez-vous pour continuer" },
     Str { key: "auth.matricule", en: "Matricule / Employee ID", fr: "Matricule / ID employé" },
+    // v0.2.0-preview: segmented Matricule | Email toggle (replaces the
+    // competing full-width "Use email instead" button). The matricule
+    // placeholder must NEVER leak a real test matricule ("001").
+    Str { key: "auth.segmentMatricule", en: "Matricule", fr: "Matricule" },
+    Str { key: "auth.segmentEmail", en: "Email", fr: "E-mail" },
+    Str { key: "auth.matriculePlaceholder", en: "e.g. 1042", fr: "p. ex. 1042" },
     Str { key: "auth.password", en: "Password", fr: "Mot de passe" },
     Str { key: "auth.forgot", en: "Forgot password?", fr: "Mot de passe oublié ?" },
     Str { key: "auth.forgotInfo", en: "Contact your plant admin to reset your password.", fr: "Contactez l'administrateur de votre usine pour réinitialiser votre mot de passe." },
@@ -266,8 +685,18 @@ pub const STRINGS: &[Str] = &[
     Str { key: "auth.signingIn", en: "Signing in…", fr: "Connexion…" }, // NEW
     // --- my account (live wording) ---
     Str { key: "account.title", en: "My Account", fr: "Mon compte" },
-    Str { key: "account.matriculeLine", en: "Matricule: {n}", fr: "Matricule : {n}" },
-    Str { key: "account.signOut", en: "Sign Out / Switch Account", fr: "Se déconnecter / Changer de compte" },
+    // v0.2.0-preview: "Matricule 001" — NO colon, .mono in the UI.
+    Str { key: "account.matriculeLine", en: "Matricule {n}", fr: "Matricule {n}" },
+    // v0.2.0-preview: sentence case — "Sign out", not "Sign Out".
+    Str { key: "account.signOut", en: "Sign out", fr: "Se déconnecter" },
+    // v0.2.0-preview: Appearance (System / Light / Dark) + gated
+    // Developer tools disclosure (Environment + Diagnostics).
+    Str { key: "account.appearance", en: "Appearance", fr: "Apparence" },
+    Str { key: "account.themeSystem", en: "System", fr: "Système" },
+    Str { key: "account.themeLight", en: "Light", fr: "Clair" },
+    Str { key: "account.themeDark", en: "Dark", fr: "Sombre" },
+    Str { key: "account.devTools", en: "Developer tools", fr: "Outils de développement" },
+    Str { key: "account.switchView", en: "Switch view", fr: "Changer de vue" },
     Str { key: "account.online", en: "Online", fr: "En ligne" }, // NEW
     Str { key: "account.version", en: "Version", fr: "Version" }, // NEW
     Str { key: "account.environment", en: "Environment", fr: "Environnement" }, // NEW (corporate pivot: REAL MODE row in My Account)
@@ -280,14 +709,41 @@ pub const STRINGS: &[Str] = &[
     // 2026 overhaul: sentence case — "Welcome back, {name}", not "WELCOME, …!".
     Str { key: "home.welcome", en: "Welcome back, {name}", fr: "Bon retour, {name}" },
     Str { key: "home.kicker", en: "Kenitra Plant", fr: "Kenitra Plant" },
-    // 2026 overhaul: honest shift strip — placeholder "--" values only,
-    // never invented KPI numbers. Caption says the feed is not live yet.
-    Str { key: "home.shiftAudits", en: "Audits", fr: "Audits" },
-    Str { key: "home.shiftOkRate", en: "OK Rate", fr: "Taux OK" },
-    Str { key: "home.shiftOpenNg", en: "Open NG", fr: "NG ouvertes" },
-    Str { key: "home.shiftAwaiting", en: "Awaiting Phase 2 live feed", fr: "En attente du flux en direct de la Phase 2" },
+    // v0.2.0-preview: the "--" shift strip is replaced by a Primary
+    // Action Card (real local draft status, real Start/Resume trigger).
+    // Zero fake KPI numbers — the card shows the current shift + what
+    // the local draft actually holds.
     Str { key: "home.modulesPreview", en: "Phase 2 preview", fr: "Aperçu Phase 2" },
     Str { key: "home.comingPhase2", en: "Coming in Phase 2", fr: "Disponible dans la Phase 2" },
+    Str { key: "home.synced", en: "Synced", fr: "Synchronisé" },
+    Str { key: "home.offline", en: "Offline", fr: "Hors ligne" },
+    Str { key: "home.localCount", en: "{n} local", fr: "{n} local" },
+    Str { key: "home.actionReady", en: "Ready for shift audit", fr: "Prêt pour l'audit de poste" },
+    Str { key: "home.actionDraft", en: "{n} checks recorded in local draft", fr: "{n} contrôles enregistrés dans le brouillon local" },
+    Str { key: "home.startAudit", en: "Start Audit", fr: "Démarrer l'audit" },
+    Str { key: "home.resumeAudit", en: "Resume Audit", fr: "Reprendre l'audit" },
+    Str { key: "home.operations", en: "Operations", fr: "Opérations" },
+    Str { key: "home.administration", en: "Administration", fr: "Administration" },
+    // v0.2.0-preview: Audit workbench (local draft only) + History.
+    Str { key: "audit.localDraft", en: "Local draft · Firestore sync in Phase 2", fr: "Brouillon local · synchro Firestore en Phase 2" },
+    Str { key: "audit.station", en: "Station", fr: "Poste" },
+    Str { key: "audit.part", en: "Part", fr: "Pièce" },
+    Str { key: "audit.note", en: "Note", fr: "Note" },
+    Str { key: "audit.notePlaceholder", en: "Add a note…", fr: "Ajouter une note…" },
+    Str { key: "audit.qty", en: "Qty", fr: "Qté" },
+    Str { key: "audit.resetDraft", en: "Reset draft", fr: "Réinitialiser le brouillon" },
+    Str { key: "audit.complete", en: "Complete check", fr: "Terminer le contrôle" },
+    Str { key: "audit.savedLocally", en: "Saved locally", fr: "Enregistré localement" },
+    Str { key: "audit.completeToast", en: "Check completed and saved locally", fr: "Contrôle terminé et enregistré localement" },
+    Str { key: "audit.ok", en: "OK", fr: "OK" },
+    Str { key: "audit.rework", en: "Rework", fr: "Retouche" },
+    Str { key: "audit.ng", en: "NG", fr: "NG" },
+    Str { key: "history.empty", en: "No local checks yet — complete an audit to see it here.", fr: "Aucun contrôle local pour l'instant — terminez un audit pour le voir ici." },
+    Str { key: "history.localTag", en: "Local preview", fr: "Aperçu local" },
+    Str { key: "empty.dashboard", en: "Live SPC charts arrive in Phase 2.", fr: "Les graphiques SPC en direct arrivent en Phase 2." },
+    Str { key: "empty.macro", en: "Macrocut entry arrives in Phase 2.", fr: "La saisie de macrographie arrive en Phase 2." },
+    Str { key: "empty.admin", en: "User and role management arrives in Phase 2.", fr: "La gestion des utilisateurs et des rôles arrive en Phase 2." },
+    Str { key: "common.back", en: "Back", fr: "Retour" },
     // NOTE (2026 overhaul): the old "home.phase2" micro-pill string was
     // deleted — the repeated Phase 2 badge on every module card is gone;
     // the section header carries one quiet "Phase 2 preview" note instead.
@@ -589,7 +1045,7 @@ mod tests {
 
     #[test]
     fn version_is_stamped() {
-        assert_eq!(APP_VERSION, "0.1.0");
+        assert_eq!(APP_VERSION, "0.2.0-preview");
     }
 
     #[test]
@@ -601,7 +1057,7 @@ mod tests {
         assert_eq!(t(Lang::Fr, "home.welcome"), "Bon retour, {name}");
         assert_eq!(t(Lang::En, "header.brand"), "Kenitra Smart Plant");
         assert_eq!(t(Lang::En, "footer.version"), "Kenitra Smart Plant · v{version}");
-        assert_eq!(tf(Lang::En, "footer.version", "", "0.1.0"), "Kenitra Smart Plant · v0.1.0");
+        assert_eq!(tf(Lang::En, "footer.version", "", "0.2.0-preview"), "Kenitra Smart Plant · v0.2.0-preview");
         for s in STRINGS {
             assert!(
                 !s.en.chars().any(|c| c.is_uppercase())
@@ -654,13 +1110,19 @@ mod tests {
 
     #[test]
     fn overhaul_shift_strip_and_forgot_hint_copy() {
-        // Honest shift strip: labels + awaiting caption, no fake numbers
-        // anywhere in the copy (values are "--" in the UI, not strings).
-        assert_eq!(t(Lang::En, "home.shiftAudits"), "Audits");
-        assert_eq!(t(Lang::En, "home.shiftOkRate"), "OK Rate");
-        assert_eq!(t(Lang::En, "home.shiftOpenNg"), "Open NG");
-        assert_eq!(t(Lang::En, "home.shiftAwaiting"), "Awaiting Phase 2 live feed");
-        assert_eq!(t(Lang::Fr, "home.shiftAwaiting"), "En attente du flux en direct de la Phase 2");
+        // v0.2.0-preview: the "--" shift strip is gone — the Primary
+        // Action Card replaces it (real draft status, real trigger).
+        // The old shift-strip keys must be gone, not just unused.
+        let keys: HashSet<&str> = STRINGS.iter().map(|s| s.key).collect();
+        assert!(!keys.contains("home.shiftAudits"), "shift strip key still present");
+        assert!(!keys.contains("home.shiftOkRate"), "shift strip key still present");
+        assert!(!keys.contains("home.shiftOpenNg"), "shift strip key still present");
+        assert!(!keys.contains("home.shiftAwaiting"), "shift strip key still present");
+        assert!(!keys.contains("auth.signinSubtitle"), "login filler subtitle still present");
+        assert_eq!(t(Lang::En, "home.actionReady"), "Ready for shift audit");
+        assert_eq!(t(Lang::En, "home.startAudit"), "Start Audit");
+        assert_eq!(t(Lang::En, "home.resumeAudit"), "Resume Audit");
+        assert_eq!(t(Lang::Fr, "home.resumeAudit"), "Reprendre l'audit");
         assert_eq!(
             t(Lang::En, "auth.forgotInfo"),
             "Contact your plant admin to reset your password."
@@ -673,5 +1135,146 @@ mod tests {
         assert!(!pill.contains('\n'));
         assert_eq!(t(Lang::En, "account.diagnostics"), "Diagnostics");
         assert_eq!(t(Lang::En, "account.exportSample"), "Export sample");
+        // Matricule line: NO colon ("Matricule 001"), Sign out sentence case.
+        assert_eq!(tf(Lang::En, "account.matriculeLine", "", "001"), "Matricule 001");
+        assert_eq!(t(Lang::En, "account.signOut"), "Sign out");
+        assert_eq!(t(Lang::Fr, "account.signOut"), "Se déconnecter");
+        // Segmented login toggle + placeholder must not leak "001".
+        assert_eq!(t(Lang::En, "auth.matriculePlaceholder"), "e.g. 1042");
+        assert!(!t(Lang::En, "auth.matriculePlaceholder").contains("001"));
+    }
+
+    #[test]
+    fn shift_boundaries() {
+        // Shift 1 · 06:00–14:00, Shift 2 · 14:00–22:00, Shift 3 · 22:00–06:00.
+        assert_eq!(current_shift(0), Shift::Shift3);
+        assert_eq!(current_shift(5), Shift::Shift3);
+        assert_eq!(current_shift(6), Shift::Shift1);
+        assert_eq!(current_shift(13), Shift::Shift1);
+        assert_eq!(current_shift(14), Shift::Shift2);
+        assert_eq!(current_shift(21), Shift::Shift2);
+        assert_eq!(current_shift(22), Shift::Shift3);
+        assert_eq!(current_shift(23), Shift::Shift3);
+        assert_eq!(Shift::Shift1.number(), 1);
+        assert_eq!(Shift::Shift2.number(), 2);
+        assert_eq!(Shift::Shift3.number(), 3);
+        assert_eq!(Shift::Shift1.label(), "Shift 1");
+        assert_eq!(Shift::Shift1.window(), "06:00–14:00");
+        assert_eq!(Shift::Shift2.window(), "14:00–22:00");
+        assert_eq!(Shift::Shift3.window(), "22:00–06:00");
+        assert_eq!(Shift::from_hour(255), Shift::Shift3); // out of range -> night, no panic
+    }
+
+    #[test]
+    fn bottom_nav_tabs_per_role_and_view() {
+        // Audit view: Admin/Manager get Dashboard, Technician gets Macro Lab.
+        assert_eq!(
+            bottom_nav_tabs(Role::Admin, ViewMode::Audit),
+            &[Module::Audit, Module::Dashboard, Module::History]
+        );
+        assert_eq!(
+            bottom_nav_tabs(Role::Manager, ViewMode::Audit),
+            &[Module::Audit, Module::Dashboard, Module::History]
+        );
+        assert_eq!(
+            bottom_nav_tabs(Role::Technician, ViewMode::Audit),
+            &[Module::Audit, Module::MacroLab, Module::History]
+        );
+        // Macro view: Macro Lab first, for every role.
+        for role in [Role::Admin, Role::Manager, Role::Technician] {
+            assert_eq!(
+                bottom_nav_tabs(role, ViewMode::Macro),
+                &[Module::MacroLab, Module::History, Module::Audit]
+            );
+        }
+        // Every tab is a module the role can actually see; Admin Panel is
+        // never a tab.
+        for role in [Role::Admin, Role::Manager, Role::Technician] {
+            for view in [ViewMode::Audit, ViewMode::Macro] {
+                let tabs = bottom_nav_tabs(role, view);
+                assert_eq!(tabs.len(), 3);
+                for m in tabs {
+                    assert!(can_see(role, *m), "{role:?} cannot see tab {m:?}");
+                    assert_ne!(*m, Module::AdminPanel, "Admin Panel must never be a tab");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn theme_resolution_and_codes() {
+        assert_eq!(Theme::from_code("light"), Theme::Light);
+        assert_eq!(Theme::from_code("dark"), Theme::Dark);
+        assert_eq!(Theme::from_code("system"), Theme::System);
+        assert_eq!(Theme::from_code(""), Theme::System);
+        assert_eq!(Theme::from_code("bogus"), Theme::System);
+        assert_eq!(Theme::Light.code(), "light");
+        assert_eq!(Theme::Dark.code(), "dark");
+        assert_eq!(Theme::System.code(), "system");
+        assert_eq!(Theme::STORAGE_KEY, "ksp_theme");
+        assert!(Theme::Dark.is_dark(false));
+        assert!(!Theme::Light.is_dark(true));
+        assert!(Theme::System.is_dark(true));
+        assert!(!Theme::System.is_dark(false));
+    }
+
+    #[test]
+    fn audit_draft_summary_and_station_switch() {
+        // Every station has exactly 4 default checks.
+        for station in Station::all() {
+            assert_eq!(default_checks(station).len(), 4);
+            let d = AuditDraft::fresh(station, PartRef::Flca);
+            assert_eq!(d.checks.len(), 4);
+            assert_eq!(d.summary(), DraftSummary { ok: 0, rework: 0, ng: 0, done: 0, total: 4, pct: 0 });
+            assert!(!d.is_complete());
+        }
+        let mut d = AuditDraft::fresh(Station::Op200, PartRef::Flca);
+        d.set_status("weld-seam", CheckStatus::Ok);
+        d.set_status("dimensions", CheckStatus::Rework);
+        d.set_status("surface", CheckStatus::Ng);
+        let s = d.summary();
+        assert_eq!((s.ok, s.rework, s.ng, s.done, s.total, s.pct), (1, 1, 1, 3, 4, 75));
+        assert!(!d.is_complete());
+        d.set_status("marking", CheckStatus::Ok);
+        assert!(d.is_complete());
+        assert_eq!(d.summary().pct, 100);
+        // Unknown check id is ignored, never panics.
+        d.set_status("no-such-check", CheckStatus::Ok);
+        d.set_note("no-such-check", "x".to_string());
+        d.set_qty("no-such-check", 5);
+        assert_eq!(d.summary().done, 4);
+        // Note + qty on a real check; qty clamps to 1..=99.
+        d.set_note("surface", "Scratch LH".to_string());
+        d.set_qty("surface", 0);
+        assert_eq!(d.checks.iter().find(|c| c.check_id == "surface").unwrap().qty, 1);
+        d.set_qty("surface", 500);
+        assert_eq!(d.checks.iter().find(|c| c.check_id == "surface").unwrap().qty, 99);
+        // Switching station rebuilds the check list; part is kept.
+        d.set_station(Station::Macrocut);
+        assert_eq!(d.station, Station::Macrocut);
+        assert_eq!(d.part_ref, PartRef::Flca);
+        assert_eq!(d.checks.len(), 4);
+        assert_eq!(d.summary().done, 0);
+        assert!(d.checks.iter().any(|c| c.check_id == "macro-etch"));
+        // Completed entry carries the summary.
+        let mut d2 = AuditDraft::fresh(Station::Gp12, PartRef::Rtb);
+        d2.set_status("containment", CheckStatus::Ok);
+        d2.set_status("dimensions", CheckStatus::Ok);
+        d2.set_status("surface", CheckStatus::Ng);
+        d2.set_status("marking", CheckStatus::Rework);
+        let done = CompletedCheck::from_draft("c1".to_string(), &d2, "2026-12-27T10:00:00Z".to_string());
+        assert_eq!((done.ok, done.rework, done.ng, done.total), (2, 1, 1, 4));
+        assert_eq!(done.station, Station::Gp12);
+        assert_eq!(done.part_ref, PartRef::Rtb);
+        // Check labels are bilingual and fall back to the id.
+        assert_eq!(check_label("weld-seam", Station::Op200, Lang::En), "Weld seam");
+        assert_eq!(check_label("weld-seam", Station::Op200, Lang::Fr), "Cordon de soudure");
+        assert_eq!(check_label("macro-etch", Station::Macrocut, Lang::Fr), "Attaque macro");
+        assert_eq!(check_label("bogus", Station::Op200, Lang::En), "bogus");
+        // Station / part labels.
+        assert_eq!(Station::Op200.label(), "OP 200");
+        assert_eq!(Station::Macrocut.label(), "Macrocut");
+        assert_eq!(PartRef::FrontBumper.label(), "Front Bumper");
+        assert_eq!(CheckStatus::Ng.as_str(), "NG");
     }
 }
