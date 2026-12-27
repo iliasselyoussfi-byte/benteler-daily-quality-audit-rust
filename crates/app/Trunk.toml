@@ -1,0 +1,5 @@
+# Trunk config for the Phase 1 shell.
+[build]
+target = "index.html"
+dist = "../../dist"
+# Release profile is selected on the command line (`trunk build --release`).
