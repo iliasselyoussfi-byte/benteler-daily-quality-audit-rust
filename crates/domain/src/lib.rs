@@ -250,6 +250,9 @@ pub const STRINGS: &[Str] = &[
     Str { key: "home.title", en: "Your modules", fr: "Vos modules" },
     Str { key: "home.welcome", en: "Welcome, {name}!", fr: "Bienvenue, {name} !" },
     Str { key: "home.comingPhase2", en: "Coming in Phase 2", fr: "Disponible dans la Phase 2" },
+    // Design elevation: delicate micro-pill on upcoming module cards
+    // ("Phase 2", top-right corner) — same word in EN and FR.
+    Str { key: "home.phase2", en: "Phase 2", fr: "Phase 2" }, // NEW
     Str { key: "home.open", en: "Open", fr: "Ouvrir" },
     Str { key: "home.back", en: "Back to modules", fr: "Retour aux modules" },
     Str { key: "home.exportSample", en: "Export (sample)", fr: "Export (exemple)" },
