@@ -22,3 +22,6 @@ BOTH LOADED TOTAL: raw=3676244 gzip=1449557 brotli=1099478 (1.382 MiB gzip)
 
 # 2026 flagship overhaul (2026-12-27, local build, v0.1.0 kept):
 # shell wasm 501351 raw / 195971 gzip; shell TOTAL gzip 217440 B = 0.207 MiB (was 210910 B / 0.201 MiB — +6.5 KB gzip for the triangle SVG asset + Neutral-First CSS; still far under the <=1 MiB target). Exports chunk unchanged (lazy-loaded).
+
+# v0.2.0-preview elevation (2026-12-27, local build):
+# shell wasm 652615 raw / 244186 gzip; shell TOTAL gzip 263568 B = 0.251 MiB (was 217440 B / 0.207 MiB — +46 KB gzip for the Audit workbench, dark-mode tokens, PWA manifest/icons wiring; still well under the <=1 MiB target). Exports chunk unchanged (lazy-loaded, 1253807 B gzip). PWA assets (not in shell total): manifest 508 B, icon-192 1303 B, icon-512 4029 B, apple-touch-icon 1204 B. (brotli binary unavailable on this VM for this run — gzip only.)
