@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="149.2207 0 30.7793 27.2775">
+  <title>BENTELER triangle mark</title>
+  <!-- Extracted verbatim from the official BENTELER logo
+       (Wikimedia Commons Benteler_logo.svg): this is the triangle
+       path only, cropped to its own bounding box (x 149.2207–180,
+       y 0–27.2775) so it stays razor-sharp at 18–20px in the header.
+       No path was redrawn or approximated — the `d` attribute is
+       copied character-for-character from benteler-logo.svg. -->
+  <path d="M180,0H149.2207L164.61,27.2775,180,0ZM165.8451,18.8838l.0339-9.0927,7.6622-4.3854-7.6961,13.4782ZM155.691,5.4056l7.6622,4.3854.0322,9.0927L155.691,5.4056Zm16.7273-2.0274L164.61,7.89l-7.5819-4.5118Z" fill="#004996"/>
+</svg>
