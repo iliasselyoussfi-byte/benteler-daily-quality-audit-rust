@@ -1,0 +1,6 @@
+/target/
+/dist/
+firebase-config.json
+node_modules/
+*.log
+.DS_Store
