@@ -160,6 +160,78 @@ fn sample_report_json(auditor: &str) -> JsValue {
 }
 
 // ===========================================================================
+// Icons (fix #7) — small inline SVGs, no icon font / CDN. Navy stroke on
+// the ice-blue tile background, matching the design system.
+// ===========================================================================
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IconKind {
+    Home,
+    Switch,
+    Account,
+    Audit,
+    Dashboard,
+    MacroLab,
+    History,
+    Admin,
+}
+
+fn icon_for_module(m: Module) -> IconKind {
+    match m {
+        Module::Audit => IconKind::Audit,
+        Module::Dashboard => IconKind::Dashboard,
+        Module::MacroLab => IconKind::MacroLab,
+        Module::History => IconKind::History,
+        Module::AdminPanel => IconKind::Admin,
+    }
+}
+
+#[component]
+fn Icon(kind: IconKind) -> impl IntoView {
+    // Each arm returns the same <svg> shell with different paths.
+    let paths: &'static str = match kind {
+        IconKind::Home => "M3 10.5 12 3l9 7.5|M5 9.5V21h14V9.5",
+        IconKind::Switch => "M7 16V4M7 4 3 8M7 4l4 4|M17 8v12M17 20l4-4M17 20l-4-4",
+        IconKind::Account => "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21c0-4 3.6-6 8-6s8 2 8 6",
+        IconKind::Audit => "M9 4h6v3H9z|M9 13l2 2 4-4|M5 4h14a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
+        IconKind::Dashboard => "M3 3h7v9H3z|M14 3h7v5h-7z|M14 12h7v9h-7z|M3 16h7v5H3z",
+        IconKind::MacroLab => "M9 3h6|M10 3v6l-5.2 9.4A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.6L14 9V3|M7.5 14h9",
+        IconKind::History => "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2",
+        IconKind::Admin => "M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z|M9 12l2 2 4-4",
+    };
+    let (d1, d2) = paths.split_once('|').unwrap_or((paths, ""));
+    let (d2, d3) = d2.split_once('|').unwrap_or((d2, ""));
+    view! {
+        <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            <path d=d1></path>
+            {move || {
+                if d2.is_empty() {
+                    view! { <path d=""></path> }.into_any()
+                } else {
+                    view! { <path d=d2></path> }.into_any()
+                }
+            }}
+            {move || {
+                if d3.is_empty() {
+                    view! { <path d=""></path> }.into_any()
+                } else {
+                    view! { <path d=d3></path> }.into_any()
+                }
+            }}
+        </svg>
+    }
+}
+
+// ===========================================================================
 // App
 // ===========================================================================
 
@@ -184,9 +256,20 @@ pub fn App() -> impl IntoView {
     let (auth_error, set_auth_error) = signal(String::new());
     let (export_status, set_export_status) = signal(String::new());
     let (export_busy, set_export_busy) = signal(false);
+    // Fix #2: the diagnostic Log panel is OFF by default and only shown
+    // when the URL carries ?debug=1 (domain::debug_mode_enabled).
+    let (debug_mode, _set_debug_mode) = signal(
+        web_sys::window()
+            .and_then(|w| w.location().search().ok())
+            .map(|q| domain::debug_mode_enabled(&q))
+            .unwrap_or(false),
+    );
     let backend: SharedBackend = Arc::new(Backend::mock());
 
     let push_log = move |line: String| {
+        // Diagnostics still go to the browser console (as before); the
+        // on-screen Log panel is only rendered when ?debug=1.
+        web_sys::console::log_1(&JsValue::from_str(&line));
         let ts = benteler_firebase::now_iso();
         set_log.update(|l| {
             l.push(format!("[{ts}] {line}"));
@@ -199,26 +282,32 @@ pub fn App() -> impl IntoView {
     // --- helpers -----------------------------------------------------------
     // After a session exists (sign-in or restore): read role + profile
     // from users/{uid}, then return them for the caller to set.
+    // ONE read only: role, name and matricule all come from the same
+    // users/{uid} doc. The previous code did two separate reads
+    // (role_for_uid, then read_doc for name/matricule); the first could
+    // fail transiently while the second succeeded, leaving role=None —
+    // and the home view defaults a missing role to Technician, so a
+    // Manager briefly saw only 3 modules (caught in the fixes re-run:
+    // "profile: ... role=?" right after a Manager sign-in, fixed by the
+    // reload that re-read the role). One read = role and name can never
+    // disagree.
     let apply_session = {
         let backend = backend.clone();
         move |sess: Session, push_log: Box<dyn Fn(String) + 'static>| {
             let backend = backend.clone();
             async move {
-                let role = backend
-                    .role_for_uid(&sess.uid)
-                    .await
-                    .and_then(|r| Role::from_str(&r));
-                let mut prof = Profile {
-                    role,
-                    ..Default::default()
-                };
+                let mut prof = Profile::default();
                 if let Ok(doc) = backend.read_doc(&format!("users/{}", sess.uid)).await {
+                    prof.role = doc
+                        .get_str("role")
+                        .and_then(Role::from_str);
                     prof.name = doc.get_str("name").unwrap_or("").to_string();
                     prof.matricule = doc.get_str("matricule").unwrap_or("").to_string();
                     if prof.name.is_empty() {
                         prof.name = sess.email.clone();
                     }
                 }
+                let role = prof.role;
                 push_log(format!(
                     "profile: name={} matricule={} role={}",
                     prof.name,
@@ -326,6 +415,10 @@ pub fn App() -> impl IntoView {
                         set_profile.set(prof);
                         set_session.set(Some(sess));
                         set_current_module.set(None);
+                        // Fix #1: never keep the password in state once the
+                        // sign-in has succeeded — sign-out must not be able
+                        // to surface it again.
+                        set_password.set(String::new());
                         set_signing_in.set(false);
                     }
                     Err(e) => {
@@ -333,6 +426,9 @@ pub fn App() -> impl IntoView {
                         set_auth_error.set(
                             domain::t(lang.get_untracked(), "auth.errBadCreds").to_string(),
                         );
+                        // Fix #1: a failed sign-in must not leave the typed
+                        // password sitting in the form either.
+                        set_password.set(String::new());
                         set_signing_in.set(false);
                     }
                 }
@@ -353,6 +449,12 @@ pub fn App() -> impl IntoView {
                 set_show_account.set(false);
                 set_show_switch.set(false);
                 set_export_status.set(String::new());
+                set_auth_error.set(String::new());
+                // Fix #1 (most important): sign-out MUST clear the password
+                // field/state completely. The matricule is deliberately left
+                // as-is (harmless, and convenient for the next sign-in);
+                // the password must never persist into the next login form.
+                set_password.set(String::new());
                 push_log("signed out".to_string());
             });
         }
@@ -458,20 +560,16 @@ pub fn App() -> impl IntoView {
                 <span class="version-badge">{format!("v{}", domain::APP_VERSION)}</span>
                 {move || {
                     if session.get().is_some() {
-                        let initial = profile
-                            .get()
-                            .name
-                            .chars()
-                            .next()
-                            .unwrap_or('?')
-                            .to_string();
+                        // Fix #7: proper initials (Test Admin -> "TA"),
+                        // not a single "T" for every test user.
+                        let initials = domain::avatar_initials(&profile.get().name);
                         view! {
                             <button
                                 class="avatar-btn"
                                 aria-label="My Account"
                                 on:click=move |_| set_show_account.set(true)
                             >
-                                {initial}
+                                {initials}
                                 <span class="online-dot" aria-label="online"></span>
                             </button>
                         }
@@ -577,7 +675,6 @@ pub fn App() -> impl IntoView {
                                     }}
                                 </button>
                             </p>
-                            <p class="note">{move || domain::t(lang.get(), "auth.testOnly")}</p>
                             <p class="note">{move || domain::t(lang.get(), "auth.sessionHint")}</p>
                             <p class="note">
                                 <a href="#" on:click=move |ev| {
@@ -635,6 +732,9 @@ pub fn App() -> impl IntoView {
                                             data-module=m.dom_id()
                                             on:click=move |_| set_current_module.set(Some(m))
                                         >
+                                            <span class="tile-icon">
+                                                <Icon kind=icon_for_module(m) />
+                                            </span>
                                             <span class="tile-name">
                                                 {move || domain::t(lang.get(), m.name_key())}
                                             </span>
@@ -672,10 +772,22 @@ pub fn App() -> impl IntoView {
                 }
             }}
 
-            <div class="card log-card">
-                <h2>"Log"</h2>
-                <pre class="log">{move || log.get().join("\n")}</pre>
-            </div>
+            {move || {
+                // Fix #2: the diagnostic Log panel only exists in the DOM
+                // when ?debug=1 is in the URL. Normal users never see it
+                // (and the Chromium gate reads it via the console instead).
+                if debug_mode.get() {
+                    view! {
+                        <div class="card log-card">
+                            <h2>"Log"</h2>
+                            <pre class="log">{move || log.get().join("\n")}</pre>
+                        </div>
+                    }
+                    .into_any()
+                } else {
+                    view! { <span></span> }.into_any()
+                }
+            }}
         </main>
 
         <footer class="app-footer">
@@ -692,7 +804,8 @@ pub fn App() -> impl IntoView {
                             class="nav-btn"
                             on:click=move |_| set_current_module.set(None)
                         >
-                            {move || domain::t(lang.get(), "nav.home")}
+                            <Icon kind=IconKind::Home />
+                            <span>{move || domain::t(lang.get(), "nav.home")}</span>
                         </button>
                         {move || {
                             if show_sw {
@@ -701,7 +814,8 @@ pub fn App() -> impl IntoView {
                                         class="nav-btn"
                                         on:click=move |_| set_show_switch.set(true)
                                     >
-                                        {move || domain::t(lang.get(), "menu.switch")}
+                                        <Icon kind=IconKind::Switch />
+                                        <span>{move || domain::t(lang.get(), "menu.switch")}</span>
                                     </button>
                                 }
                                 .into_any()
@@ -713,7 +827,8 @@ pub fn App() -> impl IntoView {
                             class="nav-btn"
                             on:click=move |_| set_show_account.set(true)
                         >
-                            {move || domain::t(lang.get(), "account.title")}
+                            <Icon kind=IconKind::Account />
+                            <span>{move || domain::t(lang.get(), "account.title")}</span>
                         </button>
                     </nav>
                 }
@@ -745,7 +860,7 @@ pub fn App() -> impl IntoView {
                             </div>
                             <div class="profile-card">
                                 <div class="profile-avatar">
-                                    {prof.name.chars().next().unwrap_or('?').to_string()}
+                                    {domain::avatar_initials(&prof.name)}
                                     <span class="online-dot" aria-label="online"></span>
                                 </div>
                                 <div>
@@ -847,7 +962,8 @@ pub fn App() -> impl IntoView {
                                             set_show_switch.set(false);
                                         }
                                     >
-                                        {move || domain::t(lang.get(), m.name_key())}
+                                        <Icon kind=icon_for_module(m) />
+                                        <span>{move || domain::t(lang.get(), m.name_key())}</span>
                                     </button>
                                 </For>
                             </div>
