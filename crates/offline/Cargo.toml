@@ -1,0 +1,37 @@
+# benteler-offline — Phase 1 (promoted from Phase 0 Spike 2, unchanged logic)
+# Offline-first IndexedDB store + outbound sync queue.
+# Pure-Rust core (native-testable) + `idb` store + sync flush (wasm32 only).
+# The Phase 0 throwaway Leptos spike UI (src/bin/spike-ui.rs) was NOT
+# promoted; the app crate wires the store/sync in Phase 2.
+
+[package]
+name = "benteler-offline"
+version.workspace = true
+edition.workspace = true
+description = "Offline-first IndexedDB store + outbound sync queue for the BENTELER Daily Quality Audit Rust rebuild"
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+thiserror = { workspace = true }
+idb = "=0.6.5"
+wasm-bindgen = { workspace = true }
+serde-wasm-bindgen = { workspace = true }
+async-trait = "0.1"
+web-sys = { workspace = true, features = [
+    "Window", "Document", "Element", "Navigator", "console",
+    "EventTarget", "Event",
+    "IdbFactory", "IdbDatabase", "IdbObjectStore", "IdbTransaction",
+    "IdbTransactionMode", "IdbRequest", "IdbOpenDbRequest",
+    "IdbVersionChangeEvent", "DomException",
+] }
+js-sys = { workspace = true }
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
