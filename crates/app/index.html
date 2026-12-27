@@ -8,6 +8,10 @@
   <!-- firebase-config.json is served as a Trunk asset (copy-file) when present.
        Missing/placeholder -> the app runs in MOCK mode (in-memory backend). -->
   <link data-trunk rel="copy-file" href="../../firebase-config.json" />
+  <!-- Official BENTELER logo (Wikimedia Commons Benteler_logo.svg:
+       wordmark + triangle, blue #004996) — copied to dist/ root so the
+       header and login <img src="benteler-logo.svg"> resolve. -->
+  <link data-trunk rel="copy-file" href="assets/benteler-logo.svg" />
   <link data-trunk rel="css" href="styles.css" />
   <link data-trunk rel="rust" href="Cargo.toml" />
   <!-- Lazy-load hook for the exports chunk (built separately into
@@ -23,13 +27,13 @@
     };
   </script>
   <style>
-    body { font-family: system-ui, sans-serif; background: #F4F6F9; color: #1a1a1a; margin: 0; }
+    body { font-family: system-ui, sans-serif; background: #F4F5F7; color: #1F2937; margin: 0; }
     #app { min-height: 100dvh; }
   </style>
 </head>
 <body>
   <div id="app">
-    <p style="padding:16px;color:#003A70">Loading BENTELER Daily Quality Audit… (if this stays, the WASM bundle did not load)</p>
+    <p style="padding:16px;color:#004A8F">Loading BENTELER Daily Quality Audit… (if this stays, the WASM bundle did not load)</p>
   </div>
 </body>
 </html>
