@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>BENTELER — Daily Quality Audit</title>
+  <link rel="icon" href="data:," />
+  <!-- firebase-config.json is served as a Trunk asset (copy-file) when present.
+       Missing/placeholder -> the app runs in MOCK mode (in-memory backend). -->
+  <link data-trunk rel="copy-file" href="../../firebase-config.json" />
+  <link data-trunk rel="css" href="styles.css" />
+  <link data-trunk rel="rust" href="Cargo.toml" />
+  <!-- Lazy-load hook for the exports chunk (built separately into
+       dist/exports/). The chunk is fetched ONLY when the user opens the
+       export placeholder — it is never part of the initial shell bundle. -->
+  <script type="module">
+    window.__bentelerLoadExports = async () => {
+      if (window.__bentelerExports) return true;
+      const m = await import('./exports/benteler-exports.js');
+      await m.default();
+      window.__bentelerExports = m;
+      return true;
+    };
+  </script>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #F4F6F9; color: #1a1a1a; margin: 0; }
+    #app { min-height: 100dvh; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <p style="padding:16px;color:#003A70">Loading BENTELER Daily Quality Audit… (if this stays, the WASM bundle did not load)</p>
+  </div>
+</body>
+</html>
