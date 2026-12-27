@@ -1,0 +1,41 @@
+# benteler-exports — Phase 1 (promoted from Phase 0 Spike 3, unchanged logic)
+# In-browser PDF + XLSX export (printpdf 0.14.0 + rust_xlsxwriter 0.104.0).
+#
+# SIZE: this crate's WASM is ~2.7 MB raw / ~1.06 MB gzip — it must NEVER be
+# linked into the initial shell bundle. It is built as a SEPARATE Trunk
+# output (see index.html / Trunk.toml: dist = ../../dist/exports) and loaded
+# on demand by the app shell via dynamic import when the user opens the
+# export placeholder. See README.md in this crate for the exact mechanism
+# and the measured sizes.
+
+[package]
+name = "benteler-exports"
+version.workspace = true
+edition.workspace = true
+description = "In-browser PDF + XLSX export for the BENTELER Daily Quality Audit Rust rebuild (lazy-loaded chunk)"
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Blob", "BlobPropertyBag", "Document", "File", "FilePropertyBag",
+    "HtmlAnchorElement", "Navigator", "ShareData", "Url", "Window",
+] }
+serde = { workspace = true }
+serde-wasm-bindgen = { workspace = true }
+
+# PDF: printpdf 0.14.0, default-features = false is REQUIRED (the default
+# `html` feature pulls the whole Azul layout engine into the WASM bundle).
+printpdf = { version = "0.14", default-features = false }
+# XLSX: rust_xlsxwriter 0.104.0, `wasm` feature, save_to_buffer.
+rust_xlsxwriter = { version = "0.104", features = ["wasm"] }
+
+[dev-dependencies]
+lopdf = { version = "0.38", default-features = false }
+calamine = "0.31"
+
