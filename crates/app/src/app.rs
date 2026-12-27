@@ -174,6 +174,10 @@ enum IconKind {
     MacroLab,
     History,
     Admin,
+    Eye,
+    EyeOff,
+    ArrowRight,
+    ChevronRight,
 }
 
 fn icon_for_module(m: Module) -> IconKind {
@@ -198,6 +202,11 @@ fn Icon(kind: IconKind) -> impl IntoView {
         IconKind::MacroLab => "M9 3h6|M10 3v6l-5.2 9.4A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.6L14 9V3|M7.5 14h9",
         IconKind::History => "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2",
         IconKind::Admin => "M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z|M9 12l2 2 4-4",
+        // 2026 overhaul: Lucide-style eye / arrow / chevron, stroke 1.5.
+        IconKind::Eye => "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z|M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+        IconKind::EyeOff => "M9.9 4.24A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.16 3.19|M6.61 6.61A16.5 16.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.39-1.61|M2 2l20 20",
+        IconKind::ArrowRight => "M5 12h14|M13 6l6 6-6 6",
+        IconKind::ChevronRight => "m9 18 6-6-6-6",
     };
     let (d1, d2) = paths.split_once('|').unwrap_or((paths, ""));
     let (d2, d3) = d2.split_once('|').unwrap_or((d2, ""));
@@ -207,7 +216,7 @@ fn Icon(kind: IconKind) -> impl IntoView {
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="2"
+            stroke-width="1.5"
             stroke-linecap="round"
             stroke-linejoin="round"
             aria-hidden="true"
@@ -247,11 +256,14 @@ pub fn App() -> impl IntoView {
     let (current_module, set_current_module) = signal(None::<Module>);
     let (show_account, set_show_account) = signal(false);
     let (show_switch, set_show_switch) = signal(false);
-    let (lang_open, set_lang_open) = signal(false);
     let (matricule, set_matricule) = signal(String::new());
     let (email_input, set_email_input) = signal(String::new());
     let (use_email, set_use_email) = signal(false);
     let (password, set_password) = signal(String::new());
+    // 2026 overhaul — presentational signals ONLY (no auth logic):
+    // password-visibility toggle and the Forgot-password hint toggle.
+    let (show_password, set_show_password) = signal(false);
+    let (forgot_hint, set_forgot_hint) = signal(false);
     let (signing_in, set_signing_in) = signal(false);
     let (auth_error, set_auth_error) = signal(String::new());
     let (export_status, set_export_status) = signal(String::new());
@@ -548,17 +560,17 @@ pub fn App() -> impl IntoView {
 
     // --- view ---------------------------------------------------------------
     view! {
-        // Corporate pivot: pure white 56px header — the official
-        // BENTELER logo (SVG asset, wordmark + triangle) on the left,
-        // ONLY the avatar on the right. No "B" box, no title text, no
-        // version pill in the top bar (it lives in the Account sheet &
-        // footer only). iPhone fix #2: the login screen has its own
-        // header, so the top app bar is redundant there — hide it
-        // (display:none, out of the flow) until a session exists.
-        // Class binding only; no signal or routing change.
+        // 2026 overhaul: Kenitra Smart Plant is the primary brand —
+        // crisp 15–16px / 600 / #09090B — with a vertical hairline and
+        // the official BENTELER triangle mark (extracted verbatim from
+        // the logo SVG) as the refined endorser mark. NO green online
+        // dot on the avatar (status duplication removed). The avatar is
+        // initials only; connection status is shown once, on Home.
         <header class=move || if session.get().is_some() { "app-header".to_string() } else { "app-header app-header-hidden".to_string() }>
             <div class="header-left">
-                <img class="brand-logo" src="benteler-logo.svg" alt="BENTELER" />
+                <span class="brand-name">{move || domain::t(lang.get(), "header.brand")}</span>
+                <span class="brand-sep" aria-hidden="true"></span>
+                <img class="brand-triangle" src="benteler-triangle.svg" alt="BENTELER" />
             </div>
             <div class="header-right">
                 {move || {
@@ -573,7 +585,6 @@ pub fn App() -> impl IntoView {
                                 on:click=move |_| set_show_account.set(true)
                             >
                                 {initials}
-                                <span class="online-dot" aria-label="online"></span>
                             </button>
                         }
                         .into_any()
@@ -601,25 +612,29 @@ pub fn App() -> impl IntoView {
                 }
                 if session.get().is_none() {
                     // ---- login view ----
-                    // Corporate pivot: NO dark hero box — a calm white
-                    // card on the light canvas: official logo, orange
-                    // slash kicker, bold blue SIGN IN title. The top app
-                    // bar is hidden on this screen (see header above),
-                    // so the card is the only header. Handlers/logic
-                    // unchanged.
+                    // 2026 overhaul: strictly LEFT-ALIGNED white card —
+                    // official logo flush-left, orange-slash kicker,
+                    // "Kenitra Smart Plant" title, "Sign in to continue"
+                    // subtitle. The password field has an eye toggle and
+                    // an inline "Forgot password?" hint toggle; the old
+                    // session-hint filler sentence is deleted. The top
+                    // app bar stays hidden on this screen (see header
+                    // above), so the card is the only header. Handlers
+                    // and auth logic unchanged.
                     let on_sign_in = on_sign_in.clone();
                     return view! {
                         <div class="login-view">
                         <div class="card login-card">
                             <img class="login-logo" src="benteler-logo.svg" alt="BENTELER" />
-                            <p class="kicker">"Kenitra Plant • Daily Quality Audit"</p>
-                            <h2>{move || domain::t(lang.get(), "auth.signin")}</h2>
+                            <p class="kicker">{move || domain::t(lang.get(), "auth.kicker")}</p>
+                            <h2 class="login-title">{move || domain::t(lang.get(), "header.brand")}</h2>
+                            <p class="login-subtitle">{move || domain::t(lang.get(), "auth.signinSubtitle")}</p>
                             <form on:submit=on_sign_in>
                                 {move || {
                                     if use_email.get() {
                                         view! {
                                             <label class="field">
-                                                <span>{move || domain::t(lang.get(), "auth.email")}</span>
+                                                <span class="field-label">{move || domain::t(lang.get(), "auth.email")}</span>
                                                 <input
                                                     type="email"
                                                     autocomplete="email"
@@ -632,7 +647,7 @@ pub fn App() -> impl IntoView {
                                     } else {
                                         view! {
                                             <label class="field">
-                                                <span>{move || domain::t(lang.get(), "auth.matricule")}</span>
+                                                <span class="field-label">{move || domain::t(lang.get(), "auth.matricule")}</span>
                                                 <input
                                                     type="text"
                                                     inputmode="numeric"
@@ -648,14 +663,46 @@ pub fn App() -> impl IntoView {
                                     }
                                 }}
                                 <label class="field">
-                                    <span>{move || domain::t(lang.get(), "auth.password")}</span>
-                                    <input
-                                        type="password"
-                                        autocomplete="current-password"
-                                        prop:value=move || password.get()
-                                        on:input=move |ev| set_password.set(event_target_value(&ev))
-                                    />
+                                    <span class="field-label-row">
+                                        <span class="field-label">{move || domain::t(lang.get(), "auth.password")}</span>
+                                        <button
+                                            type="button"
+                                            class="forgot-link"
+                                            on:click=move |_| set_forgot_hint.update(|v| *v = !*v)
+                                        >
+                                            {move || domain::t(lang.get(), "auth.forgot")}
+                                        </button>
+                                    </span>
+                                    <span class="password-wrap">
+                                        <input
+                                            type=move || if show_password.get() { "text" } else { "password" }
+                                            autocomplete="current-password"
+                                            prop:value=move || password.get()
+                                            on:input=move |ev| set_password.set(event_target_value(&ev))
+                                        />
+                                        <button
+                                            type="button"
+                                            class="password-toggle"
+                                            aria-label=move || domain::t(lang.get(), if show_password.get() { "auth.hidePassword" } else { "auth.showPassword" })
+                                            on:click=move |_| set_show_password.update(|v| *v = !*v)
+                                        >
+                                            {move || {
+                                                if show_password.get() {
+                                                    view! { <Icon kind=IconKind::EyeOff /> }.into_any()
+                                                } else {
+                                                    view! { <Icon kind=IconKind::Eye /> }.into_any()
+                                                }
+                                            }}
+                                        </button>
+                                    </span>
                                 </label>
+                                {move || {
+                                    if forgot_hint.get() {
+                                        view! { <p class="forgot-hint">{move || domain::t(lang.get(), "auth.forgotInfo")}</p> }.into_any()
+                                    } else {
+                                        view! { <p></p> }.into_any()
+                                    }
+                                }}
                                 {move || {
                                     let err = auth_error.get();
                                     if err.is_empty() {
@@ -676,12 +723,18 @@ pub fn App() -> impl IntoView {
                                             domain::t(lang.get(), "auth.signin")
                                         }
                                     }}
-                                    {move || if signing_in.get() { "" } else { " →" }}
+                                    {move || {
+                                        if signing_in.get() {
+                                            view! { <span></span> }.into_any()
+                                        } else {
+                                            view! { <Icon kind=IconKind::ArrowRight /> }.into_any()
+                                        }
+                                    }}
                                 </button>
                             </form>
                             <p class="note">
                                 <button
-                                    class="link-btn"
+                                    class="ghost-btn"
                                     on:click=move |_| set_use_email.update(|v| *v = !*v)
                                 >
                                     {move || {
@@ -692,21 +745,6 @@ pub fn App() -> impl IntoView {
                                         }
                                     }}
                                 </button>
-                            </p>
-                            <p class="note">{move || domain::t(lang.get(), "auth.sessionHint")}</p>
-                            // Design elevation: "Forgot Password?" is a
-                            // muted footer note with a clean non-underlined
-                            // navy trigger (CSS .forgot-note); the
-                            // "Use email instead" control above is styled
-                            // as a full-width ghost pill button (CSS
-                            // .link-btn). Both handlers are unchanged.
-                            <p class="note forgot-note">
-                                <a href="#" on:click=move |ev| {
-                                    ev.prevent_default();
-                                }>
-                                    {move || domain::t(lang.get(), "auth.forgot")}
-                                </a>
-                                " " {move || domain::t(lang.get(), "auth.forgotInfo")}
                             </p>
                         </div>
                         </div>
@@ -740,31 +778,52 @@ pub fn App() -> impl IntoView {
                         .into_any()
                     }
                     None => {
-                        // Corporate pivot: clean WHITE welcome card (no
-                        // dark block) — orange-slash kicker, bold blue
-                        // WELCOME title, Online status + subtle role
-                        // tag. The environment indicator is NOT here
-                        // any more: it lives quietly inside My Account
-                        // only (see the Environment settings row).
-                        // Greeting, role and module order/logic are
-                        // unchanged.
+                        // 2026 overhaul: editorial greeting directly on
+                        // the canvas (no boxed card) — orange-slash
+                        // kicker, sentence-case "Welcome back, {name}",
+                        // connection status shown ONCE as a quiet pill
+                        // flush-right, single role badge. Honest shift
+                        // strip with "--" placeholders (never fake KPIs)
+                        // and one quiet "Phase 2 preview" note in the
+                        // Modules header — no Phase 2 badge per card.
+                        // Export (sample) is gone from Home: it lives in
+                        // My Account > Diagnostics. Greeting, role and
+                        // module order/logic are unchanged.
                         let hero_role = role.as_str();
                         view! {
                             <div>
-                                <div class="card welcome-card">
-                                    <p class="kicker">"Kenitra Plant • Online"</p>
-                                    <h2 class="welcome">
-                                        {move || domain::tf(lang.get(), "home.welcome", &profile.get().name, "")}
-                                    </h2>
-                                    <div class="welcome-meta">
-                                        <p class="welcome-status">
-                                            <span class="status-dot" aria-hidden="true"></span>
+                                <div class="home-greeting">
+                                    <p class="kicker">{move || domain::t(lang.get(), "home.kicker")}</p>
+                                    <div class="greeting-row">
+                                        <h2 class="greeting-title">
+                                            {move || domain::tf(lang.get(), "home.welcome", &profile.get().name, "")}
+                                        </h2>
+                                        <span class="online-pill">
+                                            <span class="online-pill-dot" aria-hidden="true"></span>
                                             {move || domain::t(lang.get(), "account.online")}
-                                        </p>
-                                        <span class="role-pill role-tag">{hero_role}</span>
+                                        </span>
+                                    </div>
+                                    <span class="role-badge">{hero_role}</span>
+                                </div>
+                                <div class="shift-strip">
+                                    <div class="shift-col">
+                                        <span class="shift-value">"--"</span>
+                                        <span class="shift-label">{move || domain::t(lang.get(), "home.shiftAudits")}</span>
+                                    </div>
+                                    <div class="shift-col">
+                                        <span class="shift-value">"--"</span>
+                                        <span class="shift-label">{move || domain::t(lang.get(), "home.shiftOkRate")}</span>
+                                    </div>
+                                    <div class="shift-col">
+                                        <span class="shift-value">"--"</span>
+                                        <span class="shift-label">{move || domain::t(lang.get(), "home.shiftOpenNg")}</span>
                                     </div>
                                 </div>
-                                <h3 class="modules-label">{move || domain::t(lang.get(), "home.title")}</h3>
+                                <p class="shift-caption">{move || domain::t(lang.get(), "home.shiftAwaiting")}</p>
+                                <div class="modules-head">
+                                    <h3 class="modules-title">{move || domain::t(lang.get(), "home.title")}</h3>
+                                    <span class="modules-note">{move || domain::t(lang.get(), "home.modulesPreview")}</span>
+                                </div>
                                 <div class="tiles">
                                     <For
                                         each=move || modules.to_vec()
@@ -772,45 +831,26 @@ pub fn App() -> impl IntoView {
                                         let:m
                                     >
                                         <button
-                                            class="tile"
+                                            class=if m == Module::Audit { "tile tile-featured" } else { "tile" }
                                             data-module=m.dom_id()
                                             on:click=move |_| set_current_module.set(Some(m))
                                         >
                                             <span class="tile-icon">
                                                 <Icon kind=icon_for_module(m) />
                                             </span>
-                                            <span class="tile-name">
-                                                {move || domain::t(lang.get(), m.name_key())}
+                                            <span class="tile-body">
+                                                <span class="tile-name">
+                                                    {move || domain::t(lang.get(), m.name_key())}
+                                                </span>
+                                                <span class="tile-sub2">
+                                                    {move || domain::t(lang.get(), m.subtitle_key())}
+                                                </span>
                                             </span>
-                                            // Design elevation: the repetitive "Coming in Phase 2"
-                                            // text is now a delicate micro-pill "Phase 2" in the
-                                            // top-right corner of the card (CSS .tile-sub).
-                                            <span class="tile-sub">
-                                                {move || domain::t(lang.get(), "home.phase2")}
+                                            <span class="tile-chevron">
+                                                <Icon kind=IconKind::ChevronRight />
                                             </span>
                                         </button>
                                     </For>
-                                </div>
-                                <div class="card export-card">
-                                    <h3>{move || domain::t(lang.get(), "home.exportSample")}</h3>
-                                    <p class="note">
-                                        {move || domain::t(lang.get(), "home.exportSampleDesc")}
-                                    </p>
-                                    <button
-                                        class="primary-btn"
-                                        disabled=move || export_busy.get()
-                                        on:click=on_export_sample.clone()
-                                    >
-                                        {move || domain::t(lang.get(), "home.exportLoad")}
-                                    </button>
-                                    {move || {
-                                        let s = export_status.get();
-                                        if s.is_empty() {
-                                            view! { <p></p> }.into_any()
-                                        } else {
-                                            view! { <p class="note">{s}</p> }.into_any()
-                                        }
-                                    }}
                                 </div>
                             </div>
                         }
@@ -916,7 +956,6 @@ pub fn App() -> impl IntoView {
                             <div class="profile-card">
                                 <div class="profile-avatar">
                                     {domain::avatar_initials(&prof.name)}
-                                    <span class="online-dot" aria-label="online"></span>
                                 </div>
                                 <div>
                                     <p class="profile-name">{prof.name.clone()}</p>
@@ -925,68 +964,78 @@ pub fn App() -> impl IntoView {
                                     </p>
                                     <p class="profile-line">
                                         <span class="role-pill">{role.as_str()}</span>
-                                        " " {move || domain::t(lang.get(), "account.online")}
                                     </p>
                                 </div>
                             </div>
-                            // Design elevation: Language & Version are
-                            // clean iOS-style grouped settings rows in one
-                            // .settings-group (handlers unchanged).
+                            // 2026 overhaul: grouped settings rows with
+                            // IDENTICAL label styling for Language /
+                            // Version / Environment / Diagnostics (the
+                            // old Language row turned link-blue — fixed).
+                            // Language is a styled neutral <select>;
+                            // Environment is a single-line pill whose
+                            // title carries the full REAL MODE text;
+                            // Diagnostics hosts the Export sample action
+                            // (moved off Home). Handlers unchanged.
                             <div class="settings-group">
-                            <button
-                                class="lang-row"
-                                aria-expanded=move || lang_open.get()
-                                on:click=move |_| set_lang_open.update(|v| *v = !*v)
-                            >
-                                <span>{move || domain::t(lang.get(), "menu.language")}</span>
-                                <span>
-                                    {move || {
-                                        if lang.get() == Lang::Fr { "Français" } else { "English" }
-                                    }}
-                                    " " {move || if lang_open.get() { "▴" } else { "▾" }}
-                                </span>
-                            </button>
                             <div class="settings-row">
-                                <span>{move || domain::t(lang.get(), "account.version")}</span>
+                                <span class="settings-label">{move || domain::t(lang.get(), "menu.language")}</span>
+                                <select
+                                    class="lang-select"
+                                    aria-label=move || domain::t(lang.get(), "menu.language")
+                                    prop:value=move || lang.get().code()
+                                    on:change=move |ev| {
+                                        let v = event_target_value(&ev);
+                                        on_set_lang(Lang::from_code(&v));
+                                    }
+                                >
+                                    <option value="en">"English"</option>
+                                    <option value="fr">"Français"</option>
+                                </select>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">{move || domain::t(lang.get(), "account.version")}</span>
                                 <span class="settings-value">{"v"}{domain::APP_VERSION}</span>
                             </div>
                             <div class="settings-row">
-                                <span>{move || domain::t(lang.get(), "account.environment")}</span>
-                                <span class="settings-value">{move || mode.get()}</span>
+                                <span class="settings-label">{move || domain::t(lang.get(), "account.environment")}</span>
+                                <span
+                                    class="env-pill"
+                                    title=move || mode.get()
+                                >
+                                    <span class="env-dot" aria-hidden="true"></span>
+                                    {move || {
+                                        let m = mode.get();
+                                        if m.contains("benteler-rust-spike") {
+                                            domain::t(lang.get(), "account.environmentShort").to_string()
+                                        } else {
+                                            "Mock mode".to_string()
+                                        }
+                                    }}
+                                </span>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">{move || domain::t(lang.get(), "account.diagnostics")}</span>
+                                <button
+                                    class="diag-btn"
+                                    disabled=move || export_busy.get()
+                                    on:click=on_export_sample.clone()
+                                >
+                                    {move || domain::t(lang.get(), "account.exportSample")}
+                                </button>
                             </div>
                             </div>
                             {move || {
-                                if lang_open.get() {
-                                    view! {
-                                        <div class="lang-options">
-                                            <button
-                                                class="lang-option"
-                                                on:click=move |_| { on_set_lang(Lang::En); set_lang_open.set(false); }
-                                            >
-                                                "English"
-                                                {move || if lang.get() == Lang::En { " ✓" } else { "" }}
-                                            </button>
-                                            <button
-                                                class="lang-option"
-                                                on:click=move |_| { on_set_lang(Lang::Fr); set_lang_open.set(false); }
-                                            >
-                                                "Français"
-                                                {move || if lang.get() == Lang::Fr { " ✓" } else { "" }}
-                                            </button>
-                                        </div>
-                                    }
-                                    .into_any()
+                                let s = export_status.get();
+                                if s.is_empty() {
+                                    view! { <p></p> }.into_any()
                                 } else {
-                                    view! { <span></span> }.into_any()
+                                    view! { <p class="export-status">{s}</p> }.into_any()
                                 }
                             }}
-                            // Corporate pivot: the full environment text
-                            // ("REAL MODE — test project …") lives in the
-                            // Environment settings row above, inside My
-                            // Account only — never in the top flow.
                             <button class="signout-btn" on:click=on_sign_out.clone()>
                                 {move || domain::t(lang.get(), "account.signOut")}
                             </button>
+                            <img class="sheet-logo" src="benteler-logo.svg" alt="BENTELER" />
                         </div>
                     </div>
                 }
