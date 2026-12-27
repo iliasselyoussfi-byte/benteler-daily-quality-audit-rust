@@ -1,0 +1,9 @@
+benteler-app-7c6b31dddbd91ed5_bg.wasm: raw=465334 gzip=183655 brotli=147788
+benteler-app-d69e99642ae63b40.js: raw=50599 gzip=8821 brotli=7503
+exports/benteler-exports_bg.wasm: raw=3113208 gzip=1245338 brotli=934228
+exports/benteler-exports.js: raw=37666 gzip=8469 brotli=7320
+styles-544e8f5f6604e4f9.css: raw=7204 gzip=2023 brotli=1666
+index.html: raw=2233 gzip=1251 brotli=973
+SHELL TOTAL: raw=525370 gzip=195750 brotli=157930 (0.187 MiB gzip)
+EXPORTS TOTAL: raw=3150874 gzip=1253807 brotli=941548 (1.196 MiB gzip)
+BOTH LOADED TOTAL: raw=3676244 gzip=1449557 brotli=1099478 (1.382 MiB gzip)
