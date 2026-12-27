@@ -1,0 +1,710 @@
+rules_version = '2';
+// BENTELER Daily Quality Audit — Firestore rules, v90 hardened release.
+// Based on v39 (kept intact except where noted) + v86 macro_passations
+// draft + v87 weekly summaries. See per-section comments for the audit
+// findings each change addresses (C1/C2/C3/H1/H2).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userExists() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Approved = profile exists, not disabled, not pending, not deleted.
+    // Missing approved/disabled = legacy-approved (migrate then tighten).
+    function isApproved() {
+      return userExists()
+        && userDoc().get('disabled', false) != true
+        && userDoc().get('approved', true) != false
+        && userDoc().get('deleted', false) != true;
+    }
+
+    // Role permissions mirror the app's getUserPermissions():
+    // explicit permissions array wins; legacy role maps to a default set.
+    function hasPerm(p) {
+      let u = userDoc();
+      let perms = u.get('permissions', []);
+      let role = u.get('role', 'technician');
+      return isApproved() && (
+        (perms is list && perms.size() > 0 && p in perms)
+        || (!(perms is list && perms.size() > 0) && (
+             (role == 'admin' && p in ['audit', 'macro', 'manager', 'admin'])
+          || (role == 'manager' && p == 'manager')
+          || (role == 'responsable' && p == 'responsable')
+          || (role == 'macro_tech' && p in ['macro', 'audit'])
+          || (role == 'technician' && p == 'audit')
+        ))
+      );
+    }
+
+    function isAdmin() {
+      return hasPerm('admin');
+    }
+
+    // Audit data readers/writers. Responsable = dashboard read-only.
+    function canReadAudit() {
+      return hasPerm('audit') || hasPerm('responsable')
+          || hasPerm('manager') || hasPerm('admin');
+    }
+    function canWriteAudit() {
+      return hasPerm('audit') || hasPerm('admin');
+    }
+    function canReadMacro() {
+      return hasPerm('macro') || hasPerm('responsable')
+          || hasPerm('manager') || hasPerm('admin');
+    }
+    function canWriteMacro() {
+      return hasPerm('macro') || hasPerm('admin');
+    }
+
+    function isShift(v) {
+      return v in ['Shift 1', 'Shift 2', 'Shift 3'];
+    }
+    function boundedNum(v, max) {
+      return v is number && v >= 0 && v <= max;
+    }
+    function shortStr(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    // --- v90 helpers -------------------------------------------------------
+    // Optional-field guards: true when the key is absent, else the check.
+    // (Rules && / || short-circuit, so d[k] is never read when absent.)
+    function optBoundedNum(d, k, max) {
+      return !(k in d) || boundedNum(d[k], max);
+    }
+    function optShortStr(d, k, max) {
+      return !(k in d) || shortStr(d[k], max);
+    }
+    function optIsBool(d, k) {
+      return !(k in d) || d[k] is bool;
+    }
+    function optIsMap(d, k) {
+      return !(k in d) || d[k] is map;
+    }
+    function optIsList(d, k) {
+      return !(k in d) || d[k] is list;
+    }
+    function optIsNumber(d, k) {
+      return !(k in d) || d[k] is number;
+    }
+    function isMapOrNull(v) {
+      return v == null || v is map;
+    }
+    // Freeze: a field present in the old doc must be present and unchanged
+    // in the new doc. A field absent from the old doc may be added (legacy
+    // records predate some fields, e.g. macro weekKey); it may not be
+    // changed once present.
+    function frozenField(oldD, newD, k) {
+      return !(k in oldD) || ((k in newD) && newD[k] == oldD[k]);
+    }
+
+    // H1: per-product entry inside macro_history.products. Keys are NOT
+    // allowlisted (seed/app entries carry only the six numerics below, but
+    // an extra key is harmless); each numeric field present is capped.
+    // Seed entries carry only cuts/destruc/eval, so every check is optional.
+    function isMacroProductEntry(v) {
+      return v is map
+        && optBoundedNum(v, 'cuts', 5000)
+        && optBoundedNum(v, 'eval', 5000)
+        && optBoundedNum(v, 'destruc', 5000)
+        && optBoundedNum(v, 'ktl', 5000)
+        && optBoundedNum(v, 'rivet', 5000)
+        && optBoundedNum(v, 'spotW', 5000);
+    }
+    // H1: products keys must be a subset of MACRO_PRODUCTS (index.html
+    // ~5404): FSF, FLCA RH/LH, REAR/FRONT BUMPER, RTB V7/V4/V4a,
+    // Crash Ext LH/RH, DUO ARM OP 10, WHEEL CARRIER OP20, Shock Sleeve,
+    // Mounting Bracket. Each named entry present must be a valid map.
+    function isMacroProductsMap(m) {
+      return m is map
+        && m.keys().hasOnly(['FSF', 'FLCA RH', 'FLCA LH', 'REAR BUMPER',
+             'FRONT BUMPER', 'RTB V7', 'RTB V4', 'RTB V4a', 'Crash Ext LH',
+             'Crash Ext RH', 'DUO ARM OP 10', 'WHEEL CARRIER OP20',
+             'Shock Sleeve', 'Mounting Bracket'])
+        && (!('FSF' in m) || isMacroProductEntry(m['FSF']))
+        && (!('FLCA RH' in m) || isMacroProductEntry(m['FLCA RH']))
+        && (!('FLCA LH' in m) || isMacroProductEntry(m['FLCA LH']))
+        && (!('REAR BUMPER' in m) || isMacroProductEntry(m['REAR BUMPER']))
+        && (!('FRONT BUMPER' in m) || isMacroProductEntry(m['FRONT BUMPER']))
+        && (!('RTB V7' in m) || isMacroProductEntry(m['RTB V7']))
+        && (!('RTB V4' in m) || isMacroProductEntry(m['RTB V4']))
+        && (!('RTB V4a' in m) || isMacroProductEntry(m['RTB V4a']))
+        && (!('Crash Ext LH' in m) || isMacroProductEntry(m['Crash Ext LH']))
+        && (!('Crash Ext RH' in m) || isMacroProductEntry(m['Crash Ext RH']))
+        && (!('DUO ARM OP 10' in m) || isMacroProductEntry(m['DUO ARM OP 10']))
+        && (!('WHEEL CARRIER OP20' in m) || isMacroProductEntry(m['WHEEL CARRIER OP20']))
+        && (!('Shock Sleeve' in m) || isMacroProductEntry(m['Shock Sleeve']))
+        && (!('Mounting Bracket' in m) || isMacroProductEntry(m['Mounting Bracket']));
+    }
+
+    // C3: scrap in audit_rooms, keyed by the 6 product project ids in
+    // PROJECTS (index.html ~5519). GP12 is a station, not a project, and
+    // is deliberately excluded. Cap 100000 matches the app's own input
+    // clamp (setScrapValue, ~7051).
+    function isScrapMap(m) {
+      return m is map
+        && m.keys().hasOnly(['front-bumper', 'rear-bumper', 'flca',
+             'fsf', 'c-ext', 'rtb'])
+        && optBoundedNum(m, 'front-bumper', 100000)
+        && optBoundedNum(m, 'rear-bumper', 100000)
+        && optBoundedNum(m, 'flca', 100000)
+        && optBoundedNum(m, 'fsf', 100000)
+        && optBoundedNum(m, 'c-ext', 100000)
+        && optBoundedNum(m, 'rtb', 100000);
+    }
+
+    // C2: passation remaining-counts, keyed by MACRO_PROJECTS ids
+    // (index.html ~5413). Cap 10000 matches the app's input clamp
+    // (collectMacroPassationCounts, ~13924).
+    function isPassationCountsMap(m) {
+      return m is map
+        && m.keys().hasOnly(['m-front-bumper', 'm-rear-bumper', 'm-flca',
+             'm-fsf', 'm-c-ext', 'm-rtb'])
+        && optBoundedNum(m, 'm-front-bumper', 10000)
+        && optBoundedNum(m, 'm-rear-bumper', 10000)
+        && optBoundedNum(m, 'm-flca', 10000)
+        && optBoundedNum(m, 'm-fsf', 10000)
+        && optBoundedNum(m, 'm-c-ext', 10000)
+        && optBoundedNum(m, 'm-rtb', 10000);
+    }
+
+    // C1/H2: shared audit-history validation, used by create AND update.
+    // analytics is a map or null (normalizeAnalyticsFields returns null
+    // when it cannot build one); docId is the deterministic history doc id.
+    function isValidAuditHistory(d) {
+      return d.keys().hasOnly(['id', 'productionDate', 'auditDateTime',
+             'shift', 'auditor', 'summary', 'incomplete', 'analytics',
+             'docId', 'createdByUid', 'updatedAt'])
+        && d.id is number
+        && optShortStr(d, 'productionDate', 10)
+        && optShortStr(d, 'auditDateTime', 20)
+        && isShift(d.shift)
+        && shortStr(d.auditor, 80)
+        && d.summary is map
+        && d.summary.keys().hasOnly(['completed', 'ok', 'nok'])
+        && boundedNum(d.summary.completed, 21)
+        && boundedNum(d.summary.ok, 1000)
+        && boundedNum(d.summary.nok, 1000)
+        && optIsBool(d, 'incomplete')
+        && (!('analytics' in d) || isMapOrNull(d.analytics))
+        && optShortStr(d, 'docId', 80)
+        && d.updatedAt is number;
+    }
+
+    // C1/H1/H2: shared macro-history validation, used by create AND update.
+    // ktl/rivet/spotW/evalSurplus/resteApres/analytics/analyticsRows/days/
+    // week/weekKey/notes/source/pending are OPTIONAL here on purpose: the
+    // W48-W50 excel-import seed records (index.html ~13137) lack ktl,
+    // rivet, spotW, evalSurplus and resteApres, and carry days 1-6; the
+    // backfill path re-saves those records through saveMacroHistory, so
+    // requiring the fields would break the backfill. Every field present
+    // is type/bounds-checked. Caps: 5000 (see H1 note on macro_history).
+    function isValidMacroHistory(d) {
+      return d.keys().hasOnly(['id', 'docId', 'week', 'weekKey', 'date',
+             'shift', 'tech', 'days', 'cuts', 'eval', 'destruc', 'ktl',
+             'rivet', 'spotW', 'products', 'evalSurplus', 'resteApres',
+             'notes', 'source', 'analytics', 'analyticsRows',
+             'createdByUid', 'pending', 'updatedAt'])
+        && d.id is number
+        && optShortStr(d, 'docId', 80)
+        && optShortStr(d, 'week', 10)
+        && optShortStr(d, 'weekKey', 10)
+        && shortStr(d.date, 10)
+        && isShift(d.shift)
+        && shortStr(d.tech, 80)
+        && (!('days' in d) || (d.days is number && d.days >= 1 && d.days <= 7))
+        && boundedNum(d.cuts, 5000)
+        && boundedNum(d.eval, 5000)
+        && boundedNum(d.destruc, 5000)
+        && optBoundedNum(d, 'ktl', 5000)
+        && optBoundedNum(d, 'rivet', 5000)
+        && optBoundedNum(d, 'spotW', 5000)
+        && optBoundedNum(d, 'evalSurplus', 5000)
+        && optBoundedNum(d, 'resteApres', 5000)
+        && (!('products' in d) || isMacroProductsMap(d.products))
+        && optShortStr(d, 'notes', 2000)
+        && optShortStr(d, 'source', 20)
+        && (!('analytics' in d) || isMapOrNull(d.analytics))
+        && optIsList(d, 'analyticsRows')
+        && optIsBool(d, 'pending')
+        && d.updatedAt is number;
+    }
+
+    // M1: Macro Maturity (v1.2.0) — one doc per day, deterministic docId
+    // `${date}_macro_maturity`. Per-unit entry: parts ≤ 10000 (matches
+    // the app's input clamp, same as MACRO_ENTRY_MAX); cuts fields ≤
+    // 2000000 (10000 parts × 129 max std cuts/part = 1,290,000 — the
+    // cap sits ~1.5x above the largest value the app itself can ever
+    // write); totals caps are the 16-unit sums (parts ≤ 160000,
+    // cuts ≤ 21000000). okPct is a 0–100 number with one decimal.
+    // Units keys are exactly the 16 MATURITY_UNITS ids (config.js) —
+    // no other unit may appear. Computed values (totalCuts/okCuts/
+    // okPct) are stored alongside the inputs so the dashboard never
+    // recomputes from raw inputs. NOTE: these rules only take effect
+    // once Adam republishes them from his PC; until then maturity
+    // writes are denied server-side and stay pending locally (the app
+    // wires it that way — never a crash, never lost data).
+    function isMaturityUnitEntry(v) {
+      return v is map
+        && boundedNum(v.parts, 10000)
+        && boundedNum(v.nokCuts, 2000000)
+        && boundedNum(v.totalCuts, 2000000)
+        && boundedNum(v.okCuts, 2000000)
+        && (!('okPct' in v) || (v.okPct is number && v.okPct >= 0 && v.okPct <= 100));
+    }
+    function isMaturityUnitsMap(m) {
+      return m is map
+        && m.keys().hasOnly(['rtb-v7', 'rtb-v4a', 'rtb-v4',
+             'fsf-a', 'fsf-b', 'fsf-c',
+             'cext-lh-1', 'cext-lh-2', 'cext-lh-3',
+             'cext-rh-1', 'cext-rh-2', 'cext-rh-3',
+             'flca-lh', 'flca-rh', 'fb', 'rb'])
+        && (!('rtb-v7' in m) || isMaturityUnitEntry(m['rtb-v7']))
+        && (!('rtb-v4a' in m) || isMaturityUnitEntry(m['rtb-v4a']))
+        && (!('rtb-v4' in m) || isMaturityUnitEntry(m['rtb-v4']))
+        && (!('fsf-a' in m) || isMaturityUnitEntry(m['fsf-a']))
+        && (!('fsf-b' in m) || isMaturityUnitEntry(m['fsf-b']))
+        && (!('fsf-c' in m) || isMaturityUnitEntry(m['fsf-c']))
+        && (!('cext-lh-1' in m) || isMaturityUnitEntry(m['cext-lh-1']))
+        && (!('cext-lh-2' in m) || isMaturityUnitEntry(m['cext-lh-2']))
+        && (!('cext-lh-3' in m) || isMaturityUnitEntry(m['cext-lh-3']))
+        && (!('cext-rh-1' in m) || isMaturityUnitEntry(m['cext-rh-1']))
+        && (!('cext-rh-2' in m) || isMaturityUnitEntry(m['cext-rh-2']))
+        && (!('cext-rh-3' in m) || isMaturityUnitEntry(m['cext-rh-3']))
+        && (!('flca-lh' in m) || isMaturityUnitEntry(m['flca-lh']))
+        && (!('flca-rh' in m) || isMaturityUnitEntry(m['flca-rh']))
+        && (!('fb' in m) || isMaturityUnitEntry(m['fb']))
+        && (!('rb' in m) || isMaturityUnitEntry(m['rb']));
+    }
+    function isMaturityTotalsMap(m) {
+      return m is map
+        && m.keys().hasOnly(['parts', 'totalCuts', 'okCuts', 'nokCuts', 'okPct'])
+        && optBoundedNum(m, 'parts', 160000)
+        && optBoundedNum(m, 'totalCuts', 21000000)
+        && optBoundedNum(m, 'okCuts', 21000000)
+        && optBoundedNum(m, 'nokCuts', 21000000)
+        && (!('okPct' in m) || (m.okPct is number && m.okPct >= 0 && m.okPct <= 100));
+    }
+    // M1: shared maturity validation, used by create AND update.
+    // tech is NOT bound to the signer's profile name (same reason as
+    // macro_history: the app writes profile.name uppercased while
+    // users.name is mixed-case, and rules have no case conversion) —
+    // only length (<=80) is checked.
+    function isValidMacroMaturity(d) {
+      return d.keys().hasOnly(['docId', 'date', 'week', 'weekKey',
+             'units', 'totals', 'tech', 'createdByUid', 'pending',
+             'updatedAt'])
+        && optShortStr(d, 'docId', 80)
+        && shortStr(d.date, 10)
+        && optShortStr(d, 'week', 10)
+        && optShortStr(d, 'weekKey', 10)
+        && d.units is map && isMaturityUnitsMap(d.units)
+        && (!('totals' in d) || isMaturityTotalsMap(d.totals))
+        && shortStr(d.tech, 80)
+        && optIsBool(d, 'pending')
+        && d.updatedAt is number;
+    }
+
+    // C2: shared passation validation (from the v86 draft, plus analytics /
+    // analyticsRows which withAnalytics() attaches in saveMacroPassation).
+    // Photo cap <200000 chars: the compressor targets ~135000 chars
+    // (~100 KB), so 200000 leaves headroom for the worst quality step.
+    function isValidPassation(d) {
+      return d.keys().hasOnly(['id', 'weekKey', 'date', 'shift', 'tech',
+             'counts', 'comment', 'photo', 'photoAt', 'source',
+             'analytics', 'analyticsRows', 'createdByUid', 'pending',
+             'updatedAt'])
+        && d.id is number
+        && optShortStr(d, 'weekKey', 10)
+        && shortStr(d.date, 10)
+        && isShift(d.shift)
+        && shortStr(d.tech, 80)
+        && (!('counts' in d) || isPassationCountsMap(d.counts))
+        && optShortStr(d, 'comment', 500)
+        && (!('photo' in d) || (d.photo is string && d.photo.size() < 200000))
+        && optIsNumber(d, 'photoAt')
+        && optShortStr(d, 'source', 20)
+        && (!('analytics' in d) || isMapOrNull(d.analytics))
+        && optIsList(d, 'analyticsRows')
+        && optIsBool(d, 'pending')
+        && d.updatedAt is number;
+    }
+
+    // C3: shared audit-room validation (allowlist + per-field types).
+    function isValidAuditRoom(d) {
+      return d.keys().hasOnly(['auditDateTime', 'shift', 'positions',
+             'traceability', 'projectOwners', 'signatureStrokesJson',
+             'signatureBy', 'signatureUid', 'scrap', 'updatedBy',
+             'updatedAt'])
+        && optShortStr(d, 'auditDateTime', 20)
+        && (!('shift' in d) || isShift(d.shift))
+        && optIsMap(d, 'positions')
+        && optIsMap(d, 'traceability')
+        && optIsMap(d, 'projectOwners')
+        && optShortStr(d, 'signatureStrokesJson', 200000)
+        && optShortStr(d, 'signatureBy', 80)
+        && optShortStr(d, 'signatureUid', 80)
+        && (!('scrap' in d) || isScrapMap(d.scrap))
+        && optShortStr(d, 'updatedBy', 80)
+        && optIsNumber(d, 'updatedAt');
+    }
+
+    // C3: shared macro-room validation.
+    function isValidMacroRoom(d) {
+      return d.keys().hasOnly(['date', 'shift', 'tech', 'entries',
+             'notes', 'updatedAt'])
+        && optShortStr(d, 'date', 10)
+        && (!('shift' in d) || isShift(d.shift))
+        && optShortStr(d, 'tech', 80)
+        && optIsMap(d, 'entries')
+        && optShortStr(d, 'notes', 2000)
+        && optIsNumber(d, 'updatedAt');
+    }
+
+    // C2: weekly-summary field sets per kind. List elements are NOT
+    // deep-validated (rules cannot iterate a list); only list type/size
+    // is checked. conformityPct may be null (no evaluated checks that
+    // week). Macro balance may be negative (eval can exceed cuts, e.g.
+    // W49 Shift 1 seed: eval 555 > cuts 545).
+    function isValidAuditWeekly(d) {
+      return d.auditsCount is number && d.auditsCount >= 0 && d.auditsCount <= 10000
+        && boundedNum(d.ok, 100000)
+        && boundedNum(d.nok, 100000)
+        && boundedNum(d.na, 100000)
+        && (d.conformityPct == null
+            || (d.conformityPct is number && d.conformityPct >= 0 && d.conformityPct <= 100))
+        && boundedNum(d.traceOk, 100000)
+        && boundedNum(d.traceNok, 100000)
+        && d.worstZones is list && d.worstZones.size() <= 5
+        && d.topDefects is list && d.topDefects.size() <= 10
+        && boundedNum(d.shifts, 10000)
+        && d.dates is list && d.dates.size() <= 31
+        && !('cuts' in d) && !('eval' in d) && !('balance' in d)
+        && !('reste' in d) && !('totalSurplus' in d)
+        && !('flaggedShifts' in d) && !('products' in d);
+    }
+    function isValidMacroWeekly(d) {
+      return boundedNum(d.cuts, 100000)
+        && boundedNum(d.eval, 100000)
+        && d.balance is number && d.balance >= -100000 && d.balance <= 100000
+        && boundedNum(d.reste, 100000)
+        && boundedNum(d.totalSurplus, 100000)
+        && boundedNum(d.flaggedShifts, 10000)
+        && d.products is list && d.products.size() <= 20
+        && boundedNum(d.shifts, 10000)
+        && d.dates is list && d.dates.size() <= 31
+        && !('auditsCount' in d) && !('ok' in d) && !('nok' in d)
+        && !('na' in d) && !('conformityPct' in d) && !('traceOk' in d)
+        && !('traceNok' in d) && !('worstZones' in d) && !('topDefects' in d);
+    }
+    // C2: shared weekly-summary validation. The code does NOT stamp
+    // createdByUid (saveWeeklySummaryToCloud writes {...summary,
+    // updatedAt}; summary carries generatedBy = matricule only), so
+    // option (a) is used: NO createdByUid check here; identity is bound
+    // by the deterministic doc id instead — id must equal the doc id,
+    // kind must be audit|macro, weekKey must be YYYY-Www, and the doc id
+    // must be exactly weekly-<kind>-<weekKey>. Do NOT add a createdByUid
+    // requirement without a matching code change (it would break every
+    // weekly generation).
+    function isValidWeeklySummary(d, docId) {
+      return d.keys().hasOnly(['id', 'kind', 'weekKey', 'rangeLabel',
+             'generatedAt', 'generatedBy', 'auditsCount', 'ok', 'nok',
+             'na', 'conformityPct', 'traceOk', 'traceNok', 'worstZones',
+             'topDefects', 'cuts', 'eval', 'balance', 'reste',
+             'totalSurplus', 'flaggedShifts', 'products', 'shifts',
+             'dates', 'updatedAt'])
+        && d.id == docId
+        && d.kind in ['audit', 'macro']
+        && d.weekKey is string && d.weekKey.matches('^[0-9]{4}-W[0-9]{2}$')
+        && docId == 'weekly-' + d.kind + '-' + d.weekKey
+        && shortStr(d.rangeLabel, 40)
+        && d.generatedAt is number
+        && shortStr(d.generatedBy, 32)
+        && d.updatedAt is number
+        && (d.kind == 'audit' ? isValidAuditWeekly(d) : isValidMacroWeekly(d));
+    }
+
+    // History ownership: creator or Admin may update; legacy records
+    // without createdByUid are Admin-only for update.
+    function isCreatorOrAdmin() {
+      return isAdmin()
+        || resource.data.get('createdByUid', '') == request.auth.uid;
+    }
+
+    // 1. Users
+    match /users/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+             ['matricule', 'name', 'role', 'permissions',
+              'approved', 'disabled', 'createdAt'])
+        && request.resource.data.role == 'technician'
+        && request.resource.data.permissions == ['audit']
+        && request.resource.data.approved == false
+        && request.resource.data.disabled == false
+        && shortStr(request.resource.data.matricule, 32)
+        && request.resource.data.matricule.size() >= 2
+        && shortStr(request.resource.data.name, 80)
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.createdAt is number;
+
+      allow update: if isAdmin()
+        || (isApproved()
+            && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['signatureStrokesJson', 'lastSeenAt', 'updatedAt']));
+
+      // Tombstone-only deletion (see app); hard delete via Console/SDK.
+      allow delete: if false;
+    }
+
+    // 2. Audit rooms (live shift state)
+    // C3: create and update are split because update needs resource.data.
+    // CREATE must contain at least one content field (positions /
+    // traceability / projectOwners / signatureStrokesJson / scrap), so a
+    // bare {updatedAt} / {updatedBy, updatedAt} write can never create an
+    // empty room. A strict "positions required on create" was REJECTED:
+    // it would break three legitimate first-action creates on a room that
+    // does not exist yet — safePatch's set(nested, {merge:true}) fallback
+    // after update() fails NOT_FOUND, claimProject's tx.set merge, and
+    // patchMeta signature-only — because the first touch of a fresh room
+    // can be a traceability edit (nested {traceability, updatedBy,
+    // updatedAt}), a project claim ({projectOwners, updatedAt}), or a
+    // signature stamp ({signatureStrokesJson, signatureBy, signatureUid,
+    // updatedBy, updatedAt}), none of which carries positions. The
+    // one-content-field rule admits exactly those shapes and nothing
+    // emptier.
+    // UPDATE retention: a content field present in the old doc (positions
+    // / traceability / signatureStrokesJson / scrap) must still be present
+    // in the merged new doc, so set({updatedAt}) wipes and
+    // FieldValue.delete() stripping are impossible. projectOwners is
+    // DELIBERATELY exempt: legitimate code deletes it — patchProjectOwner
+    // with null on release (releaseProjectIfEmpty, ~6308; Admin no-lock
+    // release writes a marker instead), and patchCriterion sends
+    // projectOwners.<id> = delete when the project is unclaimed. Exempting
+    // it means an attacker can strip locks, but never audit content.
+    // NOTE: resetRoom does a full .set WITHOUT scrap today; until the code
+    // change that preserves scrap in resetRoom ships, a reset on a room
+    // that already has scrap will be DENIED by the scrap-retention check
+    // (safe failure: the queued reset is dead-lettered, old room kept).
+    match /audit_rooms/{roomId} {
+      allow read: if canReadAudit();
+      allow create: if canWriteAudit()
+        && isValidAuditRoom(request.resource.data)
+        && (('positions' in request.resource.data && request.resource.data.positions is map)
+            || ('traceability' in request.resource.data && request.resource.data.traceability is map)
+            || ('projectOwners' in request.resource.data && request.resource.data.projectOwners is map)
+            || ('signatureStrokesJson' in request.resource.data)
+            || ('scrap' in request.resource.data && isScrapMap(request.resource.data.scrap)));
+      allow update: if canWriteAudit()
+        && isValidAuditRoom(request.resource.data)
+        && (!('positions' in resource.data) || 'positions' in request.resource.data)
+        && (!('traceability' in resource.data) || 'traceability' in request.resource.data)
+        && (!('signatureStrokesJson' in resource.data) || 'signatureStrokesJson' in request.resource.data)
+        && (!('scrap' in resource.data) || 'scrap' in request.resource.data);
+      allow delete: if isAdmin();
+
+      match /presence/{uid} {
+        allow read: if canReadAudit();
+        allow create, update: if canReadAudit()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['name', 'lastSeen'])
+          && shortStr(request.resource.data.name, 80)
+          && request.resource.data.lastSeen is number;
+        allow delete: if canReadAudit() && request.auth.uid == uid;
+      }
+    }
+
+    // 3. Saved audit history (metadata + payload)
+    match /audit_history/{docId} {
+      allow read: if canReadAudit();
+      allow create: if canWriteAudit()
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidAuditHistory(request.resource.data);
+      // H2: update now mirrors every create validation (summary bounds,
+      // auditor length, shift enum, new-field types) and freezes id,
+      // productionDate, shift and auditor.
+      allow update: if canWriteAudit() && isCreatorOrAdmin()
+        && request.resource.data.createdByUid == resource.data.get('createdByUid', request.auth.uid)
+        && isValidAuditHistory(request.resource.data)
+        && frozenField(resource.data, request.resource.data, 'id')
+        && frozenField(resource.data, request.resource.data, 'productionDate')
+        && frozenField(resource.data, request.resource.data, 'shift')
+        && frozenField(resource.data, request.resource.data, 'auditor');
+      allow delete: if isAdmin();
+    }
+
+    match /audit_history_payloads/{docId} {
+      allow read: if canReadAudit();
+      allow create: if canWriteAudit()
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+             ['id', 'docId', 'payloadJson', 'createdByUid', 'updatedAt'])
+        && request.resource.data.id is number
+        && optShortStr(request.resource.data, 'docId', 80)
+        && shortStr(request.resource.data.payloadJson, 950000)
+        && request.resource.data.updatedAt is number;
+      allow update: if canWriteAudit() && isCreatorOrAdmin()
+        && request.resource.data.createdByUid == resource.data.get('createdByUid', request.auth.uid)
+        && request.resource.data.keys().hasOnly(
+             ['id', 'docId', 'payloadJson', 'createdByUid', 'updatedAt'])
+        && request.resource.data.id is number
+        && optShortStr(request.resource.data, 'docId', 80)
+        && shortStr(request.resource.data.payloadJson, 950000)
+        && request.resource.data.updatedAt is number
+        && frozenField(resource.data, request.resource.data, 'id')
+        && frozenField(resource.data, request.resource.data, 'docId');
+      allow delete: if isAdmin();
+    }
+
+    // 4. Macro Lab
+    match /macro_shifts/{roomId} {
+      allow read: if canReadMacro();
+      // C3: create requires the entries map (saveMacroRoom always writes
+      // it, even when empty); update retains entries if it was present.
+      allow create: if canWriteMacro()
+        && isValidMacroRoom(request.resource.data)
+        && 'entries' in request.resource.data
+        && request.resource.data.entries is map;
+      allow update: if canWriteMacro()
+        && isValidMacroRoom(request.resource.data)
+        && (!('entries' in resource.data) || 'entries' in request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /macro_history/{docId} {
+      allow read: if canReadMacro();
+      // H1: cuts/eval/destruc/ktl/rivet/spotW/evalSurplus/resteApres all
+      // capped at 5000. Evidence: the W48-W50 seed aggregates
+      // (index.html ~13137) peak at cuts 1029 (W49 Shift 2), eval 875
+      // (W49 Shift 3), destruc 13 — 5000 is ~4.9x the largest observed
+      // real per-shift value, leaving room for multi-part Correction jobs
+      // in the low thousands while blocking 6-figure forgery. The old
+      // 200000 cap was effectively no cap.
+      // tech is NOT bound to the signer's profile name: saveMacroShift
+      // (~13640) and saveMacroPassation (~13967) write
+      // tech = profile.name.trim().toUpperCase() (e.g. 'ELMSAIEH ANAS')
+      // while users.name is mixed-case ('Elmsaieh Anas'), and rules have
+      // no case conversion — a binding would false-reject every
+      // legitimate Macro save. Only length (<=80) is checked.
+      allow create: if canWriteMacro()
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidMacroHistory(request.resource.data);
+      // H2: update now mirrors every create validation and freezes id,
+      // date, shift, weekKey and tech.
+      allow update: if canWriteMacro() && isCreatorOrAdmin()
+        && request.resource.data.createdByUid == resource.data.get('createdByUid', request.auth.uid)
+        && isValidMacroHistory(request.resource.data)
+        && frozenField(resource.data, request.resource.data, 'id')
+        && frozenField(resource.data, request.resource.data, 'date')
+        && frozenField(resource.data, request.resource.data, 'shift')
+        && frozenField(resource.data, request.resource.data, 'weekKey')
+        && frozenField(resource.data, request.resource.data, 'tech');
+      allow delete: if isAdmin();
+    }
+
+    // 4a. Macro Maturity (v1.2.0) — one document per day, deterministic
+    // docId `${date}_macro_maturity`. Mirrors the macro_history block:
+    // read = macro readers, create = macro-write roles with
+    // createdByUid == signer, update = creator-or-Admin with date /
+    // weekKey / tech frozen, delete = Admin only. Until Adam
+    // republishes these rules from his PC, creates/updates are denied
+    // server-side and the app keeps the day pending locally.
+    match /macro_maturity/{docId} {
+      allow read: if canReadMacro();
+      allow create: if canWriteMacro()
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidMacroMaturity(request.resource.data);
+      allow update: if canWriteMacro() && isCreatorOrAdmin()
+        && request.resource.data.createdByUid == resource.data.get('createdByUid', request.auth.uid)
+        && isValidMacroMaturity(request.resource.data)
+        && frozenField(resource.data, request.resource.data, 'date')
+        && frozenField(resource.data, request.resource.data, 'weekKey')
+        && frozenField(resource.data, request.resource.data, 'tech');
+      allow delete: if isAdmin();
+    }
+
+    // 4b. Macro Passation (shift handover) — v86 draft, hardened (C2).
+    // Read: macro / responsable / manager / admin (canReadMacro) — same
+    // as macro_history. Create: macro-write roles, createdByUid == signer.
+    // Update: creator-or-Admin, createdByUid immutable. Delete: Admin
+    // only — CAVEAT (from the draft, unchanged): pruneMacroPassations()
+    // deletes 6th-and-older passations as the saving technician, so a
+    // technician pruning ANOTHER technician's old passation is denied
+    // server-side while the local list still drops it (the doc lingers
+    // in Firestore, hidden by limit(20) + keep-last-5 rendering).
+    match /macro_passations/{docId} {
+      allow read: if canReadMacro();
+      allow create: if canWriteMacro()
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidPassation(request.resource.data);
+      allow update: if canWriteMacro() && isCreatorOrAdmin()
+        && request.resource.data.createdByUid == resource.data.get('createdByUid', request.auth.uid)
+        && isValidPassation(request.resource.data)
+        && frozenField(resource.data, request.resource.data, 'id')
+        && frozenField(resource.data, request.resource.data, 'date')
+        && frozenField(resource.data, request.resource.data, 'shift')
+        && frozenField(resource.data, request.resource.data, 'weekKey')
+        && frozenField(resource.data, request.resource.data, 'tech');
+      allow delete: if isAdmin();
+    }
+
+    // 5. Audit trail: append-only, Admin read
+    match /audit_trail/{docId} {
+      allow read: if isAdmin();
+      allow create: if isApproved()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'name', 'event', 'details', 'at'])
+        && shortStr(request.resource.data.name, 80)
+        && shortStr(request.resource.data.event, 60)
+        && shortStr(request.resource.data.details, 300)
+        && request.resource.data.at is number;
+      allow update, delete: if false;
+    }
+
+    // 6. Weekly summaries (v87) — C2.
+    // Read: responsable / manager / admin + module readers
+    // (canReadAudit || canReadMacro covers all three roles).
+    // Create: audit/macro-write roles. NOTE: generation itself is
+    // audience-agnostic in the app (any signed-in user opening the app
+    // Sat >=22:00 may generate; only the notification is role-gated), so
+    // a Responsable/Manager-only user opening the app in the window
+    // CANNOT write the shared doc under this rule — their local summary
+    // still generates and shows, and cross-device dedupe falls back to
+    // the local kv flag (the v87 documented behaviour for a denied
+    // write). Widening create to any approved user would match the code
+    // exactly; it was not done here because the brief specifies
+    // audit/macro-write roles.
+    // Update: same writer roles with id/kind/weekKey frozen and full
+    // re-validation (a re-generation rewriting identical-shape
+    // aggregates); no createdByUid exists to check (see
+    // isValidWeeklySummary). Delete: Admin only.
+    match /weekly_summaries/{docId} {
+      allow read: if canReadAudit() || canReadMacro();
+      allow create: if (canWriteAudit() || canWriteMacro())
+        && isValidWeeklySummary(request.resource.data, docId);
+      allow update: if (canWriteAudit() || canWriteMacro())
+        && isValidWeeklySummary(request.resource.data, docId)
+        && frozenField(resource.data, request.resource.data, 'id')
+        && frozenField(resource.data, request.resource.data, 'kind')
+        && frozenField(resource.data, request.resource.data, 'weekKey');
+      allow delete: if isAdmin();
+    }
+
+    // Everything else is denied by default.
+  }
+}
