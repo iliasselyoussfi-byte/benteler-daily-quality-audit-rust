@@ -1,0 +1,150 @@
+{
+  "roles": {
+    "tech": {
+      "loginForm": {
+        "ok": true,
+        "ms": 1
+      },
+      "signIn": {
+        "ok": true,
+        "wallMs": 1025,
+        "line": "sign-in OK uid=0NMtMgi8whfqZOdNz8DNbilCINH3 email=tech@test.local (519ms)"
+      },
+      "profileLine": "",
+      "modulesVisible": [
+        "audit",
+        "macro",
+        "history"
+      ],
+      "modulesMatch": true,
+      "switchViewShown": true,
+      "accountSheet": {
+        "hasRole": true,
+        "hasMatricule": true,
+        "hasVersion": true
+      },
+      "langFr": {
+        "subtitleFr": true,
+        "modulesFr": true
+      },
+      "langEnBack": true,
+      "placeholder": {
+        "ok": true,
+        "ms": 1
+      },
+      "exportSample": {
+        "ok": true,
+        "line": "export chunk loaded (64ms) | export sample OK pdf=2283 bytes xlsx=5989 bytes"
+      },
+      "restore": {
+        "ok": true,
+        "wallMs": 2012,
+        "line": "session restored for tech@test.local (482ms)"
+      },
+      "noSessionFallback": {
+        "ok": true,
+        "wallMs": 1507,
+        "line": "no restored session (session expired — sign in again) — sign in below"
+      },
+      "loginFormShownAfterSignOut": true
+    },
+    "admin": {
+      "loginForm": {
+        "ok": true,
+        "ms": 0
+      },
+      "signIn": {
+        "ok": true,
+        "wallMs": 540,
+        "line": "sign-in OK uid=Vjp8OquHnKc5QpUickJzuP0GHBL2 email=admin@test.local (255ms)"
+      },
+      "profileLine": "profile: name=Test Admin matricule=001 role=Admin",
+      "modulesVisible": [
+        "audit",
+        "dashboard",
+        "macro",
+        "history",
+        "admin"
+      ],
+      "modulesMatch": true,
+      "switchViewShown": true,
+      "accountSheet": {
+        "hasRole": true,
+        "hasMatricule": true,
+        "hasVersion": true
+      },
+      "langFr": {
+        "subtitleFr": true,
+        "modulesFr": true
+      },
+      "langEnBack": true,
+      "placeholder": {
+        "ok": true,
+        "ms": 1
+      },
+      "restore": {
+        "ok": true,
+        "wallMs": 2009,
+        "line": "session restored for admin@test.local (145ms)"
+      },
+      "noSessionFallback": {
+        "ok": true,
+        "wallMs": 1507,
+        "line": "no restored session (session expired — sign in again) — sign in below"
+      },
+      "loginFormShownAfterSignOut": true
+    },
+    "manager": {
+      "loginForm": {
+        "ok": true,
+        "ms": 0
+      },
+      "signIn": {
+        "ok": true,
+        "wallMs": 507,
+        "line": "sign-in OK uid=WrSbEIZwYpZQ58isRCTI8vAIS6T2 email=manager@test.local (242ms)"
+      },
+      "profileLine": "profile: name=Test Manager matricule=002 role=Manager",
+      "modulesVisible": [
+        "audit",
+        "dashboard",
+        "macro",
+        "history"
+      ],
+      "modulesMatch": true,
+      "switchViewShown": true,
+      "accountSheet": {
+        "hasRole": true,
+        "hasMatricule": true,
+        "hasVersion": true
+      },
+      "langFr": {
+        "subtitleFr": true,
+        "modulesFr": true
+      },
+      "langEnBack": true,
+      "placeholder": {
+        "ok": true,
+        "ms": 5
+      },
+      "restore": {
+        "ok": true,
+        "wallMs": 2512,
+        "line": "session restored for manager@test.local (146ms)"
+      },
+      "noSessionFallback": {
+        "ok": true,
+        "wallMs": 1507,
+        "line": "no restored session (session expired — sign in again) — sign in below"
+      },
+      "loginFormShownAfterSignOut": true
+    }
+  },
+  "consoleErrors": [],
+  "exceptions": [],
+  "failedReqs": [],
+  "bannerReal": true,
+  "bannerText": "REAL MODE — test project benteler-rust-spike",
+  "versionBadge": true,
+  "offlineStoreReady": true
+}
