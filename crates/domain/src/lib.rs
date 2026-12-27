@@ -82,6 +82,18 @@ impl Module {
         }
     }
 
+    /// i18n key for the honest one-line module subtitle shown under the
+    /// module name on the home grid (2026 overhaul — no fake content).
+    pub fn subtitle_key(&self) -> &'static str {
+        match self {
+            Module::Audit => "modules.auditSub",
+            Module::Dashboard => "modules.dashboardSub",
+            Module::MacroLab => "modules.macroSub",
+            Module::History => "modules.historySub",
+            Module::AdminPanel => "modules.adminSub",
+        }
+    }
+
     /// Stable id used in the DOM (data-module) so the Chromium gate can
     /// assert exactly which modules each role sees.
     pub fn dom_id(&self) -> &'static str {
@@ -202,6 +214,9 @@ pub struct Str {
 pub const STRINGS: &[Str] = &[
     // --- header / nav (live wording) ---
     Str { key: "header.subtitle", en: "Quality Audit", fr: "Audit Qualité" },
+    // 2026 overhaul: Kenitra Smart Plant is the primary brand in the
+    // authenticated header; the BENTELER triangle is the endorser mark.
+    Str { key: "header.brand", en: "Kenitra Smart Plant", fr: "Kenitra Smart Plant" },
     Str { key: "nav.home", en: "Home", fr: "Accueil" }, // NEW
     Str { key: "nav.account", en: "Account", fr: "Compte" }, // NEW
     Str { key: "nav.save", en: "Save", fr: "Enregistrer" },
@@ -216,6 +231,12 @@ pub const STRINGS: &[Str] = &[
     Str { key: "modules.dashboard", en: "Dashboard", fr: "Tableau de bord" },
     Str { key: "modules.history", en: "History", fr: "Historique" }, // NEW (live uses nav.history)
     Str { key: "menu.admin", en: "Admin Panel", fr: "Panneau Admin" },
+    // --- module subtitles (2026 overhaul, honest one-liners) ---
+    Str { key: "modules.auditSub", en: "OP 200, inline 3D & containment", fr: "OP 200, 3D en ligne et confinement" },
+    Str { key: "modules.dashboardSub", en: "SPC, Cp/Cpk & KPIs", fr: "SPC, Cp/Cpk et KPI" },
+    Str { key: "modules.macroSub", en: "Weld macrocut checks", fr: "Contrôles de macrographie des soudures" },
+    Str { key: "modules.historySub", en: "Past audits & exports", fr: "Audits passés et exports" },
+    Str { key: "modules.adminSub", en: "Users, roles & config", fr: "Utilisateurs, rôles et config" },
     // --- menu / switch view (live wording) ---
     Str { key: "menu.title", en: "Menu & Tools", fr: "Menu et outils" },
     Str { key: "menu.switch", en: "Switch View", fr: "Changer de vue" },
@@ -223,12 +244,16 @@ pub const STRINGS: &[Str] = &[
     Str { key: "menu.switchToAudit", en: "Switch to Audit", fr: "Basculer vers Audit" },
     Str { key: "menu.switchToMacro", en: "Switch to Macro Lab", fr: "Basculer vers Macro Lab" },
     // --- auth (live wording) ---
-    Str { key: "auth.signin", en: "Sign In", fr: "Se connecter" },
+    // 2026 overhaul: sentence case everywhere — "Sign in", not "SIGN IN".
+    Str { key: "auth.signin", en: "Sign in", fr: "Se connecter" },
+    Str { key: "auth.kicker", en: "Daily Quality Audit", fr: "Audit qualité quotidien" },
+    Str { key: "auth.signinSubtitle", en: "Sign in to continue", fr: "Connectez-vous pour continuer" },
     Str { key: "auth.matricule", en: "Matricule / Employee ID", fr: "Matricule / ID employé" },
     Str { key: "auth.password", en: "Password", fr: "Mot de passe" },
-    Str { key: "auth.forgot", en: "Forgot Password?", fr: "Mot de passe oublié ?" },
-    Str { key: "auth.forgotInfo", en: "Contact your Admin to reset your password.", fr: "Contactez votre Admin pour réinitialiser votre mot de passe." },
-    Str { key: "auth.sessionHint", en: "Your session stays saved automatically on this device after first login.", fr: "Votre session reste enregistrée automatiquement sur cet appareil après la première connexion." },
+    Str { key: "auth.forgot", en: "Forgot password?", fr: "Mot de passe oublié ?" },
+    Str { key: "auth.forgotInfo", en: "Contact your plant admin to reset your password.", fr: "Contactez l'administrateur de votre usine pour réinitialiser votre mot de passe." },
+    Str { key: "auth.showPassword", en: "Show password", fr: "Afficher le mot de passe" },
+    Str { key: "auth.hidePassword", en: "Hide password", fr: "Masquer le mot de passe" },
     Str { key: "auth.errMatricule", en: "Please enter a valid Matricule / Employee ID.", fr: "Veuillez saisir un matricule / ID employé valide." },
     Str { key: "auth.errBadCreds", en: "Incorrect Matricule or Password.", fr: "Matricule ou mot de passe incorrect." },
     Str { key: "auth.useEmail", en: "Use email instead", fr: "Utiliser l'e-mail" }, // NEW
@@ -246,14 +271,26 @@ pub const STRINGS: &[Str] = &[
     Str { key: "account.online", en: "Online", fr: "En ligne" }, // NEW
     Str { key: "account.version", en: "Version", fr: "Version" }, // NEW
     Str { key: "account.environment", en: "Environment", fr: "Environnement" }, // NEW (corporate pivot: REAL MODE row in My Account)
+    Str { key: "account.environmentShort", en: "Test · rust-spike", fr: "Test · rust-spike" }, // NEW (2026 overhaul: single-line Environment pill)
+    Str { key: "account.diagnostics", en: "Diagnostics", fr: "Diagnostic" }, // NEW (2026 overhaul: export sample lives here)
+    Str { key: "account.exportSample", en: "Export sample", fr: "Exporter un exemple" }, // NEW
     Str { key: "account.role", en: "Role", fr: "Rôle" }, // NEW
     // --- home / placeholders (NEW) ---
-    Str { key: "home.title", en: "Your modules", fr: "Vos modules" },
-    Str { key: "home.welcome", en: "Welcome, {name}!", fr: "Bienvenue, {name} !" },
+    Str { key: "home.title", en: "Modules", fr: "Modules" },
+    // 2026 overhaul: sentence case — "Welcome back, {name}", not "WELCOME, …!".
+    Str { key: "home.welcome", en: "Welcome back, {name}", fr: "Bon retour, {name}" },
+    Str { key: "home.kicker", en: "Kenitra Plant", fr: "Kenitra Plant" },
+    // 2026 overhaul: honest shift strip — placeholder "--" values only,
+    // never invented KPI numbers. Caption says the feed is not live yet.
+    Str { key: "home.shiftAudits", en: "Audits", fr: "Audits" },
+    Str { key: "home.shiftOkRate", en: "OK Rate", fr: "Taux OK" },
+    Str { key: "home.shiftOpenNg", en: "Open NG", fr: "NG ouvertes" },
+    Str { key: "home.shiftAwaiting", en: "Awaiting Phase 2 live feed", fr: "En attente du flux en direct de la Phase 2" },
+    Str { key: "home.modulesPreview", en: "Phase 2 preview", fr: "Aperçu Phase 2" },
     Str { key: "home.comingPhase2", en: "Coming in Phase 2", fr: "Disponible dans la Phase 2" },
-    // Design elevation: delicate micro-pill on upcoming module cards
-    // ("Phase 2", top-right corner) — same word in EN and FR.
-    Str { key: "home.phase2", en: "Phase 2", fr: "Phase 2" }, // NEW
+    // NOTE (2026 overhaul): the old "home.phase2" micro-pill string was
+    // deleted — the repeated Phase 2 badge on every module card is gone;
+    // the section header carries one quiet "Phase 2 preview" note instead.
     Str { key: "home.open", en: "Open", fr: "Ouvrir" },
     Str { key: "home.back", en: "Back to modules", fr: "Retour aux modules" },
     Str { key: "home.exportSample", en: "Export (sample)", fr: "Export (exemple)" },
@@ -269,7 +306,8 @@ pub const STRINGS: &[Str] = &[
     Str { key: "common.pleaseWait", en: "Please wait...", fr: "Veuillez patienter…" },
     Str { key: "common.noData", en: "No data", fr: "Aucune donnée" },
     // --- footer / misc (NEW) ---
-    Str { key: "footer.version", en: "BENTELER Daily Quality Audit · v{version}", fr: "BENTELER Audit Qualité Quotidien · v{version}" },
+    // 2026 overhaul: Kenitra Smart Plant is the primary brand in the footer.
+    Str { key: "footer.version", en: "Kenitra Smart Plant · v{version}", fr: "Kenitra Smart Plant · v{version}" },
     Str { key: "app.loading", en: "Loading…", fr: "Chargement…" },
     Str { key: "app.restoring", en: "Restoring your session…", fr: "Restauration de votre session…" },
 ];
@@ -552,5 +590,88 @@ mod tests {
     #[test]
     fn version_is_stamped() {
         assert_eq!(APP_VERSION, "0.1.0");
+    }
+
+    #[test]
+    fn overhaul_sentence_case_no_shouting_titles() {
+        // 2026 overhaul: sentence case everywhere — no ALL-CAPS titles.
+        assert_eq!(t(Lang::En, "auth.signin"), "Sign in");
+        assert_eq!(t(Lang::En, "auth.forgot"), "Forgot password?");
+        assert_eq!(t(Lang::En, "home.welcome"), "Welcome back, {name}");
+        assert_eq!(t(Lang::Fr, "home.welcome"), "Bon retour, {name}");
+        assert_eq!(t(Lang::En, "header.brand"), "Kenitra Smart Plant");
+        assert_eq!(t(Lang::En, "footer.version"), "Kenitra Smart Plant · v{version}");
+        assert_eq!(tf(Lang::En, "footer.version", "", "0.1.0"), "Kenitra Smart Plant · v0.1.0");
+        for s in STRINGS {
+            assert!(
+                !s.en.chars().any(|c| c.is_uppercase())
+                    || s.en != s.en.to_uppercase()
+                    || s.en.len() <= 3,
+                "shouting ALL-CAPS string: {} = {:?}",
+                s.key,
+                s.en
+            );
+        }
+    }
+
+    #[test]
+    fn overhaul_deleted_filler_and_phase2_pills() {
+        // 2026 overhaul: the session-hint filler sentence is deleted, and
+        // the repeated "Phase 2" micro-pill string is gone (one quiet
+        // "Phase 2 preview" note in the section header replaces it).
+        let keys: HashSet<&str> = STRINGS.iter().map(|s| s.key).collect();
+        assert!(!keys.contains("auth.sessionHint"), "session-hint filler still present");
+        assert!(!keys.contains("home.phase2"), "Phase 2 pill string still present");
+        assert!(keys.contains("home.modulesPreview"));
+        assert_eq!(t(Lang::En, "home.modulesPreview"), "Phase 2 preview");
+        assert_eq!(t(Lang::Fr, "home.modulesPreview"), "Aperçu Phase 2");
+    }
+
+    #[test]
+    fn overhaul_module_subtitles_both_languages() {
+        // Every module has an honest one-line subtitle in EN and FR.
+        for m in [
+            Module::Audit,
+            Module::Dashboard,
+            Module::MacroLab,
+            Module::History,
+            Module::AdminPanel,
+        ] {
+            let key = m.subtitle_key();
+            let en = t(Lang::En, key);
+            let fr = t(Lang::Fr, key);
+            assert_ne!(en, "(missing string)", "missing EN subtitle for {key}");
+            assert_ne!(fr, "(missing string)", "missing FR subtitle for {key}");
+            assert!(!en.is_empty() && !fr.is_empty(), "empty subtitle for {key}");
+        }
+        assert_eq!(t(Lang::En, "modules.auditSub"), "OP 200, inline 3D & containment");
+        assert_eq!(t(Lang::En, "modules.macroSub"), "Weld macrocut checks");
+        assert_eq!(t(Lang::Fr, "modules.macroSub"), "Contrôles de macrographie des soudures");
+        // Macro Lab label itself is untouched by the overhaul.
+        assert_eq!(t(Lang::En, "modules.macro"), "Macro Lab");
+        assert_eq!(t(Lang::Fr, "modules.macro"), "Macro Lab");
+    }
+
+    #[test]
+    fn overhaul_shift_strip_and_forgot_hint_copy() {
+        // Honest shift strip: labels + awaiting caption, no fake numbers
+        // anywhere in the copy (values are "--" in the UI, not strings).
+        assert_eq!(t(Lang::En, "home.shiftAudits"), "Audits");
+        assert_eq!(t(Lang::En, "home.shiftOkRate"), "OK Rate");
+        assert_eq!(t(Lang::En, "home.shiftOpenNg"), "Open NG");
+        assert_eq!(t(Lang::En, "home.shiftAwaiting"), "Awaiting Phase 2 live feed");
+        assert_eq!(t(Lang::Fr, "home.shiftAwaiting"), "En attente du flux en direct de la Phase 2");
+        assert_eq!(
+            t(Lang::En, "auth.forgotInfo"),
+            "Contact your plant admin to reset your password."
+        );
+        assert_eq!(t(Lang::En, "auth.showPassword"), "Show password");
+        assert_eq!(t(Lang::En, "auth.hidePassword"), "Hide password");
+        // Environment pill: single line, no newline, short "Test · rust-spike".
+        let pill = t(Lang::En, "account.environmentShort");
+        assert_eq!(pill, "Test · rust-spike");
+        assert!(!pill.contains('\n'));
+        assert_eq!(t(Lang::En, "account.diagnostics"), "Diagnostics");
+        assert_eq!(t(Lang::En, "account.exportSample"), "Export sample");
     }
 }
