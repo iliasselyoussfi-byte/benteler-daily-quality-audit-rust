@@ -17,7 +17,7 @@
 //! export". See `crates/exports/README.md`.
 
 use benteler_domain as domain;
-use benteler_domain::{Lang, Module, Role};
+use benteler_domain::{AuditDraft, CheckStatus, CompletedCheck, Lang, Module, PartRef, Role, Station, Theme, ViewMode};
 use benteler_firebase::{Backend, FirebaseConfig, Session};
 use gloo_storage::{LocalStorage, Storage};
 use leptos::ev::SubmitEvent;
@@ -27,10 +27,78 @@ use wasm_bindgen::prelude::*;
 
 type SharedBackend = Arc<Backend>;
 
+/// Stored appearance theme (localStorage `ksp_theme`, default System).
+fn read_theme() -> Theme {
+    let code: Result<String, _> = LocalStorage::get(Theme::STORAGE_KEY);
+    Theme::from_code(code.as_deref().unwrap_or("system"))
+}
+
+/// OS `prefers-color-scheme: dark` at call time (false when unavailable).
+fn system_prefers_dark() -> bool {
+    web_sys::window()
+        .and_then(|w| w.match_media("(prefers-color-scheme: dark)").ok().flatten())
+        .map(|m| m.matches())
+        .unwrap_or(false)
+}
+
+/// Apply a theme: set `data-theme` on <html> and sync the theme-color
+/// meta so the browser chrome matches (white header / graphite chrome).
+/// Called at boot (before mount, no flash) and on every theme change.
+fn apply_theme(theme: Theme) {
+    let dark = theme.is_dark(system_prefers_dark());
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        if let Some(el) = doc.document_element() {
+            let _ = el.set_attribute("data-theme", if dark { "dark" } else { "light" });
+        }
+        if let Some(meta) = doc
+            .query_selector("meta[name=\"theme-color\"]")
+            .ok()
+            .flatten()
+        {
+            let _ = meta.set_attribute("content", if dark { "#111114" } else { "#FFFFFF" });
+        }
+    }
+}
+
+// ===========================================================================
+// Audit workbench — LOCAL draft persistence (v0.2.0-preview)
+// The draft + completed list live in localStorage ONLY. Nothing here
+// touches Firestore (test project or production); Phase 2 swaps this
+// layer for IndexedDB / Firestore sync without changing the UI.
+// ===========================================================================
+
+fn load_draft() -> AuditDraft {
+    let raw: Result<String, _> = LocalStorage::get(domain::DRAFT_KEY);
+    match raw {
+        Ok(s) => serde_json::from_str(&s)
+            .unwrap_or_else(|_| AuditDraft::fresh(Station::Op200, PartRef::Flca)),
+        Err(_) => AuditDraft::fresh(Station::Op200, PartRef::Flca),
+    }
+}
+
+fn save_draft(d: &AuditDraft) {
+    let _ = LocalStorage::set(domain::DRAFT_KEY, serde_json::to_string(d).unwrap_or_default());
+}
+
+fn load_completed() -> Vec<CompletedCheck> {
+    let raw: Result<String, _> = LocalStorage::get(domain::COMPLETED_KEY);
+    match raw {
+        Ok(s) => serde_json::from_str(&s).unwrap_or_default(),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn save_completed(list: &[CompletedCheck]) {
+    let _ = LocalStorage::set(domain::COMPLETED_KEY, serde_json::to_string(list).unwrap_or_default());
+}
+
 #[wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
     wasm_logger::init(wasm_logger::Config::default());
+    // v0.2.0-preview: apply the stored appearance theme before mounting
+    // (an inline script in index.html does the same for the first paint).
+    apply_theme(read_theme());
     // Mount INTO #app (replacing the "Loading…" fallback), not onto <body>:
     // mount_to_body appends after the #app div, and #app's `min-height:
     // 100dvh` then pushes the whole app below the first viewport — the
@@ -178,6 +246,12 @@ enum IconKind {
     EyeOff,
     ArrowRight,
     ChevronRight,
+    ChevronLeft,
+    Check,
+    X,
+    Alert,
+    Minus,
+    Plus,
 }
 
 fn icon_for_module(m: Module) -> IconKind {
@@ -207,6 +281,13 @@ fn Icon(kind: IconKind) -> impl IntoView {
         IconKind::EyeOff => "M9.9 4.24A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.16 3.19|M6.61 6.61A16.5 16.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.39-1.61|M2 2l20 20",
         IconKind::ArrowRight => "M5 12h14|M13 6l6 6-6 6",
         IconKind::ChevronRight => "m9 18 6-6-6-6",
+        // v0.2.0-preview: back chevron + workbench verdict/stepper icons.
+        IconKind::ChevronLeft => "m15 18-6-6 6-6",
+        IconKind::Check => "M20 6 9 17l-5-5",
+        IconKind::X => "M18 6 6 18|M6 6l12 12",
+        IconKind::Alert => "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z|M12 9v4|M12 17h.01",
+        IconKind::Minus => "M5 12h14",
+        IconKind::Plus => "M5 12h14|M12 5v14",
     };
     let (d1, d2) = paths.split_once('|').unwrap_or((paths, ""));
     let (d2, d3) = d2.split_once('|').unwrap_or((d2, ""));
@@ -268,6 +349,22 @@ pub fn App() -> impl IntoView {
     let (auth_error, set_auth_error) = signal(String::new());
     let (export_status, set_export_status) = signal(String::new());
     let (export_busy, set_export_busy) = signal(false);
+    // v0.2.0-preview — presentational + LOCAL-draft signals only (no
+    // auth/Firestore logic): appearance theme, Audit/Macro view mode,
+    // the local audit draft + completed list (localStorage), the
+    // expanded Rework/NG check row, and the completion toast.
+    let (theme, set_theme) = signal(read_theme());
+    let (view_mode, set_view_mode) = signal(ViewMode::Audit);
+    let (draft, set_draft) = signal(load_draft());
+    let (completed, set_completed) = signal(load_completed());
+    let (expanded_check, set_expanded_check) = signal(None::<String>);
+    let (audit_toast, set_audit_toast) = signal(String::new());
+    // Re-apply the theme whenever it changes (boot application happens
+    // in start(); this keeps the <html> attribute in sync with the
+    // Appearance control in My Account).
+    Effect::new(move |_| {
+        apply_theme(theme.get());
+    });
     // Fix #2: the diagnostic Log panel is OFF by default and only shown
     // when the URL carries ?debug=1 (domain::debug_mode_enabled).
     let (debug_mode, _set_debug_mode) = signal(
@@ -427,6 +524,9 @@ pub fn App() -> impl IntoView {
                         set_profile.set(prof);
                         set_session.set(Some(sess));
                         set_current_module.set(None);
+                        // v0.2.0-preview: a fresh sign-in always starts in
+                        // the default Audit view (presentational only).
+                        set_view_mode.set(ViewMode::Audit);
                         // Fix #1: never keep the password in state once the
                         // sign-in has succeeded — sign-out must not be able
                         // to surface it again.
@@ -458,8 +558,10 @@ pub fn App() -> impl IntoView {
                 set_session.set(None);
                 set_profile.set(Profile::default());
                 set_current_module.set(None);
+                set_view_mode.set(ViewMode::Audit);
                 set_show_account.set(false);
                 set_show_switch.set(false);
+                set_audit_toast.set(String::new());
                 set_export_status.set(String::new());
                 set_auth_error.set(String::new());
                 // Fix #1 (most important): sign-out MUST clear the password
@@ -477,6 +579,15 @@ pub fn App() -> impl IntoView {
         set_lang.set(l);
         write_lang(l);
         push_log(format!("language: {}", l.code()));
+    };
+
+    // --- appearance theme (v0.2.0-preview) ----------------------------------
+    // Persisted in localStorage (`ksp_theme`); the Effect in App()
+    // re-applies it to <html> + the theme-color meta on change.
+    let on_set_theme = move |t: Theme| {
+        set_theme.set(t);
+        let _ = LocalStorage::set(Theme::STORAGE_KEY, t.code());
+        push_log(format!("theme: {}", t.code()));
     };
 
     // --- export (lazy chunk) ------------------------------------------------
@@ -560,39 +671,100 @@ pub fn App() -> impl IntoView {
 
     // --- view ---------------------------------------------------------------
     view! {
-        // 2026 overhaul: Kenitra Smart Plant is the primary brand —
-        // crisp 15–16px / 600 / #09090B — with a vertical hairline and
-        // the official BENTELER triangle mark (extracted verbatim from
-        // the logo SVG) as the refined endorser mark. NO green online
-        // dot on the avatar (status duplication removed). The avatar is
-        // initials only; connection status is shown once, on Home.
+        // v0.2.0-preview — real app-stack header (56px, hairline):
+        // Home: Kenitra Smart Plant + hairline + BENTELER triangle
+        // (primary brand, refined endorser mark), right = subtle role
+        // chip (only when Switch View is available) + initials avatar
+        // (NO green online dot). Inner module screens: crisp < Back
+        // chevron (44px hit target) + bold module title inline, right =
+        // Audit progress pill (2/4, .mono) on Audit + avatar. The
+        // header is hidden entirely on the login screen.
         <header class=move || if session.get().is_some() { "app-header".to_string() } else { "app-header app-header-hidden".to_string() }>
-            <div class="header-left">
-                <span class="brand-name">{move || domain::t(lang.get(), "header.brand")}</span>
-                <span class="brand-sep" aria-hidden="true"></span>
-                <img class="brand-triangle" src="benteler-triangle.svg" alt="BENTELER" />
-            </div>
-            <div class="header-right">
-                {move || {
-                    if session.get().is_some() {
-                        // Fix #7: proper initials (Test Admin -> "TA"),
-                        // not a single "T" for every test user.
-                        let initials = domain::avatar_initials(&profile.get().name);
+            {move || {
+                if session.get().is_none() {
+                    return view! { <span></span> }.into_any();
+                }
+                let role = profile.get().role.unwrap_or(Role::Technician);
+                let initials = domain::avatar_initials(&profile.get().name);
+                match current_module.get() {
+                    Some(m) => {
+                        let title = domain::t(lang.get(), m.name_key());
+                        let is_audit = m == Module::Audit;
+                        let progress = draft.get().summary();
                         view! {
-                            <button
-                                class="avatar-btn"
-                                aria-label="My Account"
-                                on:click=move |_| set_show_account.set(true)
-                            >
-                                {initials}
-                            </button>
+                            <div class="header-left">
+                                <button
+                                    class="back-btn"
+                                    aria-label=move || domain::t(lang.get(), "common.back")
+                                    on:click=move |_| set_current_module.set(None)
+                                >
+                                    <Icon kind=IconKind::ChevronLeft />
+                                </button>
+                                <span class="header-title">{title}</span>
+                            </div>
+                            <div class="header-right">
+                                {move || {
+                                    if is_audit {
+                                        view! {
+                                            <span class="progress-pill mono">
+                                                {progress.done}"/"{progress.total}
+                                            </span>
+                                        }
+                                        .into_any()
+                                    } else {
+                                        view! { <span></span> }.into_any()
+                                    }
+                                }}
+                                <button
+                                    class="avatar-btn"
+                                    aria-label="My Account"
+                                    on:click=move |_| set_show_account.set(true)
+                                >
+                                    {initials.clone()}
+                                </button>
+                            </div>
                         }
                         .into_any()
-                    } else {
-                        view! { <span></span> }.into_any()
                     }
-                }}
-            </div>
+                    None => {
+                        let can_switch = domain::show_switch_view(role);
+                        let role_name = role.as_str();
+                        view! {
+                            <div class="header-left">
+                                <span class="brand-name">{move || domain::t(lang.get(), "header.brand")}</span>
+                                <span class="brand-sep" aria-hidden="true"></span>
+                                <img class="brand-triangle" src="benteler-triangle.svg" alt="BENTELER" />
+                            </div>
+                            <div class="header-right">
+                                {move || {
+                                    if can_switch {
+                                        view! {
+                                            <button
+                                                class="view-chip"
+                                                aria-label=move || domain::t(lang.get(), "menu.switch")
+                                                on:click=move |_| set_show_switch.set(true)
+                                            >
+                                                {role_name}
+                                            </button>
+                                        }
+                                        .into_any()
+                                    } else {
+                                        view! { <span></span> }.into_any()
+                                    }
+                                }}
+                                <button
+                                    class="avatar-btn"
+                                    aria-label="My Account"
+                                    on:click=move |_| set_show_account.set(true)
+                                >
+                                    {initials}
+                                </button>
+                            </div>
+                        }
+                        .into_any()
+                    }
+                }
+            }}
         </header>
 
         // iPhone fix #2: the login screen has no bottom dock, so it
@@ -628,8 +800,33 @@ pub fn App() -> impl IntoView {
                             <img class="login-logo" src="benteler-logo.svg" alt="BENTELER" />
                             <p class="kicker">{move || domain::t(lang.get(), "auth.kicker")}</p>
                             <h2 class="login-title">{move || domain::t(lang.get(), "header.brand")}</h2>
-                            <p class="login-subtitle">{move || domain::t(lang.get(), "auth.signinSubtitle")}</p>
                             <form on:submit=on_sign_in>
+                                // v0.2.0-preview: sliding segmented control
+                                // (Matricule | Email) in a --subtle track
+                                // with a smooth sliding white thumb —
+                                // replaces the competing full-width
+                                // "Use email instead" ghost button. The
+                                // underlying use_email toggle logic is
+                                // unchanged.
+                                <div class="segmented" role="tablist" aria-label="Sign-in method">
+                                    <span class=move || if use_email.get() { "segmented-thumb thumb-right".to_string() } else { "segmented-thumb thumb-left".to_string() }></span>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        class=move || if use_email.get() { "segmented-option".to_string() } else { "segmented-option active".to_string() }
+                                        on:click=move |_| set_use_email.set(false)
+                                    >
+                                        {move || domain::t(lang.get(), "auth.segmentMatricule")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        class=move || if use_email.get() { "segmented-option active".to_string() } else { "segmented-option".to_string() }
+                                        on:click=move |_| set_use_email.set(true)
+                                    >
+                                        {move || domain::t(lang.get(), "auth.segmentEmail")}
+                                    </button>
+                                </div>
                                 {move || {
                                     if use_email.get() {
                                         view! {
@@ -650,10 +847,11 @@ pub fn App() -> impl IntoView {
                                                 <span class="field-label">{move || domain::t(lang.get(), "auth.matricule")}</span>
                                                 <input
                                                     type="text"
+                                                    class="mono"
                                                     inputmode="numeric"
                                                     pattern="[0-9]*"
                                                     autocomplete="username"
-                                                    placeholder="001"
+                                                    placeholder=move || domain::t(lang.get(), "auth.matriculePlaceholder")
                                                     prop:value=move || matricule.get()
                                                     on:input=move |ev| set_matricule.set(event_target_value(&ev))
                                                 />
@@ -732,20 +930,6 @@ pub fn App() -> impl IntoView {
                                     }}
                                 </button>
                             </form>
-                            <p class="note">
-                                <button
-                                    class="ghost-btn"
-                                    on:click=move |_| set_use_email.update(|v| *v = !*v)
-                                >
-                                    {move || {
-                                        if use_email.get() {
-                                            domain::t(lang.get(), "auth.useMatricule")
-                                        } else {
-                                            domain::t(lang.get(), "auth.useEmail")
-                                        }
-                                    }}
-                                </button>
-                            </p>
                         </div>
                         </div>
                     }
@@ -758,75 +942,448 @@ pub fn App() -> impl IntoView {
                 let modules = domain::modules_for_role(role);
                 let cur = current_module.get();
                 match cur {
-                    Some(m) => {
-                        // Placeholder module view (Phase 2 builds the real module).
-                        let name = domain::t(lang.get(), m.name_key());
-                        let m2 = m;
+                    Some(Module::Audit) => {
+                        // v0.2.0-preview — INTERACTIVE AUDIT WORKBENCH
+                        // (first real shop-floor taste of Phase 2):
+                        // station + part context chips, a 4-check
+                        // quick-inspection list with glove-friendly
+                        // OK / Rework / NG verdicts, inline note + qty
+                        // for Rework/NG, and a sticky action strip.
+                        // LOCAL DRAFT ONLY: every change is saved to
+                        // localStorage (never Firestore); completing a
+                        // check archives it into the local History list.
+                        let d = draft.get();
+                        let station = d.station;
+                        let part_ref = d.part_ref;
+                        let sum = d.summary();
+                        let saved_at = d.updated_at.clone();
+                        let saved_time = if saved_at.len() >= 16 {
+                            saved_at[11..16].to_string()
+                        } else {
+                            String::new()
+                        };
                         view! {
-                            <div class="card">
+                            <div class="workbench">
+                                <p class="draft-banner">
+                                    <span class="draft-dot" aria-hidden="true"></span>
+                                    {move || domain::t(lang.get(), "audit.localDraft")}
+                                </p>
+                                <div class="wb-section">
+                                    <p class="wb-label">{move || domain::t(lang.get(), "audit.station")}</p>
+                                    <div class="chips">
+                                        <For
+                                            each=move || Station::all().to_vec()
+                                            key=|s| s.label()
+                                            let:st
+                                        >
+                                            <button
+                                                class=if station == st { "chip mono active" } else { "chip mono" }
+                                                on:click=move |_| {
+                                                    set_draft.update(|dd| {
+                                                        dd.set_station(st);
+                                                        dd.updated_at = benteler_firebase::now_iso();
+                                                    });
+                                                    save_draft(&draft.get_untracked());
+                                                    set_expanded_check.set(None);
+                                                }
+                                            >
+                                                {st.label()}
+                                            </button>
+                                        </For>
+                                    </div>
+                                </div>
+                                <div class="wb-section">
+                                    <p class="wb-label">{move || domain::t(lang.get(), "audit.part")}</p>
+                                    <div class="chips">
+                                        <For
+                                            each=move || PartRef::all().to_vec()
+                                            key=|p| p.label()
+                                            let:pr
+                                        >
+                                            <button
+                                                class=if part_ref == pr { "chip mono active" } else { "chip mono" }
+                                                on:click=move |_| {
+                                                    set_draft.update(|dd| {
+                                                        dd.part_ref = pr;
+                                                        dd.updated_at = benteler_firebase::now_iso();
+                                                    });
+                                                    save_draft(&draft.get_untracked());
+                                                }
+                                            >
+                                                {pr.label()}
+                                            </button>
+                                        </For>
+                                    </div>
+                                </div>
+                                <div class="checks">
+                                    <For
+                                        each=move || draft.get().checks.clone()
+                                        key=|c| c.check_id.clone()
+                                        let:check
+                                    >
+                                        {
+                                            let cid = check.check_id.clone();
+                                            let cstatus = check.status;
+                                            let cnote = check.note.clone();
+                                            let cqty = check.qty;
+                                            let clabel = domain::check_label(&cid, station, lang.get());
+                                            view! {
+                                                <div class="check-row">
+                                                    <p class="check-label">{clabel}</p>
+                                                    <div class="verdicts">
+                                                        <button
+                                                            class=if cstatus == Some(CheckStatus::Ok) { "verdict-btn verdict-ok active" } else { "verdict-btn verdict-ok" }
+                                                            aria-label=move || domain::t(lang.get(), "audit.ok")
+                                                            on:click={
+                                                                let cid = cid.clone();
+                                                                move |_| {
+                                                                    set_draft.update(|dd| {
+                                                                        dd.set_status(&cid, CheckStatus::Ok);
+                                                                        dd.updated_at = benteler_firebase::now_iso();
+                                                                    });
+                                                                    save_draft(&draft.get_untracked());
+                                                                    set_expanded_check.set(None);
+                                                                }
+                                                            }
+                                                        >
+                                                            <Icon kind=IconKind::Check />
+                                                            {move || domain::t(lang.get(), "audit.ok")}
+                                                        </button>
+                                                        <button
+                                                            class=if cstatus == Some(CheckStatus::Rework) { "verdict-btn verdict-rework active" } else { "verdict-btn verdict-rework" }
+                                                            aria-label=move || domain::t(lang.get(), "audit.rework")
+                                                            on:click={
+                                                                let cid = cid.clone();
+                                                                move |_| {
+                                                                    set_draft.update(|dd| {
+                                                                        dd.set_status(&cid, CheckStatus::Rework);
+                                                                        dd.updated_at = benteler_firebase::now_iso();
+                                                                    });
+                                                                    save_draft(&draft.get_untracked());
+                                                                    set_expanded_check.set(Some(cid.clone()));
+                                                                }
+                                                            }
+                                                        >
+                                                            <Icon kind=IconKind::Alert />
+                                                            {move || domain::t(lang.get(), "audit.rework")}
+                                                        </button>
+                                                        <button
+                                                            class=if cstatus == Some(CheckStatus::Ng) { "verdict-btn verdict-ng active" } else { "verdict-btn verdict-ng" }
+                                                            aria-label=move || domain::t(lang.get(), "audit.ng")
+                                                            on:click={
+                                                                let cid = cid.clone();
+                                                                move |_| {
+                                                                    set_draft.update(|dd| {
+                                                                        dd.set_status(&cid, CheckStatus::Ng);
+                                                                        dd.updated_at = benteler_firebase::now_iso();
+                                                                    });
+                                                                    save_draft(&draft.get_untracked());
+                                                                    set_expanded_check.set(Some(cid.clone()));
+                                                                }
+                                                            }
+                                                        >
+                                                            <Icon kind=IconKind::X />
+                                                            {move || domain::t(lang.get(), "audit.ng")}
+                                                        </button>
+                                                    </div>
+                                                    {move || {
+                                                        let expanded = expanded_check.get() == Some(cid.clone());
+                                                        if expanded && matches!(cstatus, Some(CheckStatus::Rework) | Some(CheckStatus::Ng)) {
+                                                            let cid_n = cid.clone();
+                                                            let cid_q = cid.clone();
+                                                            // Clone per call: moving `cnote` into
+                                                            // the input's value closure would make
+                                                            // this whole child closure FnOnce
+                                                            // (it must stay FnMut).
+                                                            let cnote_v = cnote.clone();
+                                                            view! {
+                                                                <div class="check-detail">
+                                                                    <label class="field">
+                                                                        <span class="field-label">{move || domain::t(lang.get(), "audit.note")}</span>
+                                                                        <input
+                                                                            type="text"
+                                                                            placeholder=move || domain::t(lang.get(), "audit.notePlaceholder")
+                                                                            prop:value=move || cnote_v.clone()
+                                                                            on:input=move |ev| {
+                                                                                let v = event_target_value(&ev);
+                                                                                set_draft.update(|dd| {
+                                                                                    dd.set_note(&cid_n, v);
+                                                                                    dd.updated_at = benteler_firebase::now_iso();
+                                                                                });
+                                                                                save_draft(&draft.get_untracked());
+                                                                            }
+                                                                        />
+                                                                    </label>
+                                                                    <div class="qty-row">
+                                                                        <span class="qty-label">{move || domain::t(lang.get(), "audit.qty")}</span>
+                                                                        <button
+                                                                            class="stepper-btn"
+                                                                            aria-label="Decrease quantity"
+                                                                            on:click=move |_| {
+                                                                                set_draft.update(|dd| {
+                                                                                    let q = dd.checks.iter().find(|c| c.check_id == cid_q).map(|c| c.qty).unwrap_or(1);
+                                                                                    dd.set_qty(&cid_q, q.saturating_sub(1));
+                                                                                    dd.updated_at = benteler_firebase::now_iso();
+                                                                                });
+                                                                                save_draft(&draft.get_untracked());
+                                                                            }
+                                                                        >
+                                                                            <Icon kind=IconKind::Minus />
+                                                                        </button>
+                                                                        <span class="qty-value mono">{cqty}</span>
+                                                                        <button
+                                                                            class="stepper-btn"
+                                                                            aria-label="Increase quantity"
+                                                                            on:click={
+                                                                                let cid_q2 = cid.clone();
+                                                                                move |_| {
+                                                                                    set_draft.update(|dd| {
+                                                                                        let q = dd.checks.iter().find(|c| c.check_id == cid_q2).map(|c| c.qty).unwrap_or(1);
+                                                                                        dd.set_qty(&cid_q2, q + 1);
+                                                                                        dd.updated_at = benteler_firebase::now_iso();
+                                                                                    });
+                                                                                    save_draft(&draft.get_untracked());
+                                                                                }
+                                                                            }
+                                                                        >
+                                                                            <Icon kind=IconKind::Plus />
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            }
+                                                            .into_any()
+                                                        } else {
+                                                            view! { <span></span> }.into_any()
+                                                        }
+                                                    }}
+                                                </div>
+                                            }
+                                        }
+                                    </For>
+                                </div>
+                                <div class="sticky-strip">
+                                    <div class="progress-row">
+                                        <div class="progress-bar">
+                                            <div
+                                                class="progress-fill"
+                                                style=move || format!("width: {}%", draft.get().summary().pct)
+                                            ></div>
+                                        </div>
+                                        <span class="progress-text mono">{sum.done}"/"{sum.total}</span>
+                                    </div>
+                                    <p class="saved-line">
+                                        {move || domain::t(lang.get(), "audit.savedLocally")}
+                                        {move || if saved_time.is_empty() { String::new() } else { format!(" · {saved_time}") }}
+                                    </p>
+                                    <div class="strip-actions">
+                                        <button
+                                            class="ghost-btn strip-reset"
+                                            on:click=move |_| {
+                                                let st = draft.get_untracked().station;
+                                                let pr = draft.get_untracked().part_ref;
+                                                set_draft.set(AuditDraft::fresh(st, pr));
+                                                save_draft(&draft.get_untracked());
+                                                set_expanded_check.set(None);
+                                            }
+                                        >
+                                            {move || domain::t(lang.get(), "audit.resetDraft")}
+                                        </button>
+                                        <button
+                                            class="primary-btn strip-complete"
+                                            disabled=move || !draft.get().is_complete()
+                                            on:click=move |_| {
+                                                let d = draft.get_untracked();
+                                                if !d.is_complete() {
+                                                    return;
+                                                }
+                                                let entry = CompletedCheck::from_draft(
+                                                    format!("local-{}", benteler_firebase::now_iso()),
+                                                    &d,
+                                                    benteler_firebase::now_iso(),
+                                                );
+                                                set_completed.update(|list| {
+                                                    list.insert(0, entry);
+                                                });
+                                                save_completed(&completed.get_untracked());
+                                                let st = d.station;
+                                                let pr = d.part_ref;
+                                                set_draft.set(AuditDraft::fresh(st, pr));
+                                                save_draft(&draft.get_untracked());
+                                                set_expanded_check.set(None);
+                                                set_audit_toast.set(domain::t(lang.get_untracked(), "audit.completeToast").to_string());
+                                                leptos::task::spawn_local(async move {
+                                                    gloo_timers::future::TimeoutFuture::new(4000).await;
+                                                    set_audit_toast.set(String::new());
+                                                });
+                                            }
+                                        >
+                                            {move || domain::t(lang.get(), "audit.complete")}
+                                        </button>
+                                    </div>
+                                </div>
+                                {move || {
+                                    let msg = audit_toast.get();
+                                    if msg.is_empty() {
+                                        view! { <span></span> }.into_any()
+                                    } else {
+                                        view! { <div class="toast">{msg}</div> }.into_any()
+                                    }
+                                }}
+                            </div>
+                        }
+                        .into_any()
+                    }
+                    Some(Module::History) => {
+                        // v0.2.0-preview: honest History — locally
+                        // completed preview checks (Local preview tag) or
+                        // a clean empty state. No Firestore reads here.
+                        view! {
+                            <div>
+                                <div class="history-list">
+                                    <For
+                                        each=move || completed.get()
+                                        key=|c| c.id.clone()
+                                        let:entry
+                                    >
+                                        <div class="card history-item">
+                                            <div class="history-top">
+                                                <span class="mono history-refs">
+                                                    {entry.station.label()} " · " {entry.part_ref.label()}
+                                                </span>
+                                                <span class="local-tag">{move || domain::t(lang.get(), "history.localTag")}</span>
+                                            </div>
+                                            <p class="history-meta mono">
+                                                {entry.completed_at.clone()}
+                                                " — " {entry.ok} " OK · " {entry.rework} " Rework · " {entry.ng} " NG"
+                                            </p>
+                                        </div>
+                                    </For>
+                                </div>
+                                {move || {
+                                    if completed.get().is_empty() {
+                                        view! {
+                                            <div class="card empty-state">
+                                                <span class="empty-icon"><Icon kind=IconKind::History /></span>
+                                                <h2>{move || domain::t(lang.get(), "modules.history")}</h2>
+                                                <p>{move || domain::t(lang.get(), "history.empty")}</p>
+                                            </div>
+                                        }
+                                        .into_any()
+                                    } else {
+                                        view! { <span></span> }.into_any()
+                                    }
+                                }}
+                            </div>
+                        }
+                        .into_any()
+                    }
+                    Some(m) => {
+                        // v0.2.0-preview: clean empty-state cards for the
+                        // modules not built yet (Dashboard, Macro Lab,
+                        // Admin Panel) — icon + one honest line + status
+                        // badge. NO raw "Module: ..." debug leak.
+                        let name = domain::t(lang.get(), m.name_key());
+                        let purpose = match m {
+                            Module::Dashboard => domain::t(lang.get(), "empty.dashboard"),
+                            Module::MacroLab => domain::t(lang.get(), "empty.macro"),
+                            Module::AdminPanel => domain::t(lang.get(), "empty.admin"),
+                            _ => "",
+                        };
+                        view! {
+                            <div class="card empty-state">
+                                <span class="empty-icon"><Icon kind=icon_for_module(m) /></span>
                                 <h2>{name}</h2>
-                                <p>{move || domain::t(lang.get(), "home.comingPhase2")}</p>
-                                <p class="note">"Module: " {m2.dom_id()}</p>
-                                <button
-                                    class="primary-btn"
-                                    on:click=move |_| set_current_module.set(None)
-                                >
-                                    {move || domain::t(lang.get(), "home.back")}
-                                </button>
+                                <p>{purpose}</p>
+                                <span class="status-badge">{move || domain::t(lang.get(), "home.comingPhase2")}</span>
                             </div>
                         }
                         .into_any()
                     }
                     None => {
-                        // 2026 overhaul: editorial greeting directly on
-                        // the canvas (no boxed card) — orange-slash
-                        // kicker, sentence-case "Welcome back, {name}",
-                        // connection status shown ONCE as a quiet pill
-                        // flush-right, single role badge. Honest shift
-                        // strip with "--" placeholders (never fake KPIs)
-                        // and one quiet "Phase 2 preview" note in the
-                        // Modules header — no Phase 2 badge per card.
-                        // Export (sample) is gone from Home: it lives in
-                        // My Account > Diagnostics. Greeting, role and
-                        // module order/logic are unchanged.
+                        // v0.2.0-preview Home: live plant & shift header
+                        // (orange-slash kicker + current Shift mono chip
+                        // left, ONE quiet sync pill right), editorial
+                        // greeting with the unified neutral role badge
+                        // inline, a Primary Action Card (real local
+                        // draft status + Start/Resume Audit trigger —
+                        // the dead "--" strip is gone, zero fake KPIs),
+                        // then the Operations grid (identical geometry
+                        // per card) and, Admin only, a separated
+                        // Administration section for Admin Panel.
                         let hero_role = role.as_str();
+                        let hour = js_sys::Date::new(&JsValue::UNDEFINED).get_hours() as u8;
+                        let shift = domain::current_shift(hour);
+                        let shift_label = shift.label();
+                        let shift_window = shift.window();
+                        let done = draft.get().summary().done;
+                        let is_real = mode.get().contains("REAL MODE");
+                        let sync_text = if done > 0 {
+                            domain::tf(lang.get(), "home.localCount", "", &done.to_string())
+                        } else if is_real {
+                            domain::t(lang.get(), "home.synced").to_string()
+                        } else {
+                            domain::t(lang.get(), "home.offline").to_string()
+                        };
+                        let sync_online = is_real && done == 0;
+                        let ops: Vec<Module> = modules
+                            .iter()
+                            .copied()
+                            .filter(|m| *m != Module::AdminPanel)
+                            .collect();
                         view! {
                             <div>
+                                <div class="home-meta">
+                                    <p class="kicker home-kicker">
+                                        {move || domain::t(lang.get(), "home.kicker")}
+                                        <span class="shift-chip mono">{shift_label.clone()}</span>
+                                    </p>
+                                    <span class=move || if sync_online { "sync-pill sync-online".to_string() } else { "sync-pill".to_string() }>
+                                        <span class="sync-dot" aria-hidden="true"></span>
+                                        {sync_text}
+                                    </span>
+                                </div>
                                 <div class="home-greeting">
-                                    <p class="kicker">{move || domain::t(lang.get(), "home.kicker")}</p>
                                     <div class="greeting-row">
                                         <h2 class="greeting-title">
                                             {move || domain::tf(lang.get(), "home.welcome", &profile.get().name, "")}
                                         </h2>
-                                        <span class="online-pill">
-                                            <span class="online-pill-dot" aria-hidden="true"></span>
-                                            {move || domain::t(lang.get(), "account.online")}
-                                        </span>
-                                    </div>
-                                    <span class="role-badge">{hero_role}</span>
-                                </div>
-                                <div class="shift-strip">
-                                    <div class="shift-col">
-                                        <span class="shift-value">"--"</span>
-                                        <span class="shift-label">{move || domain::t(lang.get(), "home.shiftAudits")}</span>
-                                    </div>
-                                    <div class="shift-col">
-                                        <span class="shift-value">"--"</span>
-                                        <span class="shift-label">{move || domain::t(lang.get(), "home.shiftOkRate")}</span>
-                                    </div>
-                                    <div class="shift-col">
-                                        <span class="shift-value">"--"</span>
-                                        <span class="shift-label">{move || domain::t(lang.get(), "home.shiftOpenNg")}</span>
+                                        <span class="role-badge">{hero_role}</span>
                                     </div>
                                 </div>
-                                <p class="shift-caption">{move || domain::t(lang.get(), "home.shiftAwaiting")}</p>
+                                <div class="action-card">
+                                    <div class="action-info">
+                                        <p class="action-shift mono">{shift_label} " · " {shift_window}</p>
+                                        <p class="action-status">
+                                            {move || {
+                                                if done > 0 {
+                                                    domain::tf(lang.get(), "home.actionDraft", "", &done.to_string())
+                                                } else {
+                                                    domain::t(lang.get(), "home.actionReady").to_string()
+                                                }
+                                            }}
+                                        </p>
+                                    </div>
+                                    <button
+                                        class="primary-btn action-btn"
+                                        on:click=move |_| set_current_module.set(Some(Module::Audit))
+                                    >
+                                        {move || {
+                                            if done > 0 {
+                                                domain::t(lang.get(), "home.resumeAudit")
+                                            } else {
+                                                domain::t(lang.get(), "home.startAudit")
+                                            }
+                                        }}
+                                        <Icon kind=IconKind::ArrowRight />
+                                    </button>
+                                </div>
                                 <div class="modules-head">
-                                    <h3 class="modules-title">{move || domain::t(lang.get(), "home.title")}</h3>
+                                    <h3 class="modules-title">{move || domain::t(lang.get(), "home.operations")}</h3>
                                     <span class="modules-note">{move || domain::t(lang.get(), "home.modulesPreview")}</span>
                                 </div>
                                 <div class="tiles">
                                     <For
-                                        each=move || modules.to_vec()
+                                        each=move || ops.clone()
                                         key=|m| m.dom_id()
                                         let:m
                                     >
@@ -852,6 +1409,42 @@ pub fn App() -> impl IntoView {
                                         </button>
                                     </For>
                                 </div>
+                                {move || {
+                                    if role == Role::Admin {
+                                        view! {
+                                            <div>
+                                                <div class="modules-head">
+                                                    <h3 class="modules-title">{move || domain::t(lang.get(), "home.administration")}</h3>
+                                                </div>
+                                                <div class="tiles admin-tiles">
+                                                    <button
+                                                        class="tile tile-admin"
+                                                        data-module="admin"
+                                                        on:click=move |_| set_current_module.set(Some(Module::AdminPanel))
+                                                    >
+                                                        <span class="tile-icon">
+                                                            <Icon kind=IconKind::Admin />
+                                                        </span>
+                                                        <span class="tile-body">
+                                                            <span class="tile-name">
+                                                                {move || domain::t(lang.get(), Module::AdminPanel.name_key())}
+                                                            </span>
+                                                            <span class="tile-sub2">
+                                                                {move || domain::t(lang.get(), Module::AdminPanel.subtitle_key())}
+                                                            </span>
+                                                        </span>
+                                                        <span class="tile-chevron">
+                                                            <Icon kind=IconKind::ChevronRight />
+                                                        </span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        }
+                                        .into_any()
+                                    } else {
+                                        view! { <span></span> }.into_any()
+                                    }
+                                }}
                             </div>
                         }
                         .into_any()
@@ -877,51 +1470,58 @@ pub fn App() -> impl IntoView {
             }}
         </main>
 
-        // iPhone fix #2: the login footer has no dock to clear.
-        // Class binding only.
-        <footer class=move || if session.get().is_some() { "app-footer".to_string() } else { "app-footer login-footer".to_string() }>
+        // v0.2.0-preview: the version footer shows on Home and Login
+        // only — inner module pages have the app-stack header instead
+        // (no centered floating footer on inner screens).
+        <footer class=move || {
+            if session.get().is_none() {
+                "app-footer login-footer".to_string()
+            } else if current_module.get().is_some() {
+                "app-footer app-footer-hidden".to_string()
+            } else {
+                "app-footer".to_string()
+            }
+        }>
             {move || domain::tf(lang.get(), "footer.version", "", domain::APP_VERSION)}
         </footer>
 
         {move || {
             if session.get().is_some() {
                 let role = profile.get().role.unwrap_or(Role::Technician);
-                let show_sw = domain::show_switch_view(role);
+                // v0.2.0-preview — logical bottom tab bar: REAL daily
+                // destinations only (max 4: Home + 3 module tabs),
+                // role-aware and view-aware (see
+                // domain::bottom_nav_tabs). Switch View is GONE from
+                // the bar — it lives in My Account now. My Account
+                // opens from the header avatar. The active tab is
+                // highlighted on every screen, including sub-views:
+                // entering Audit activates the Audit tab.
+                let tabs = domain::bottom_nav_tabs(role, view_mode.get());
+                let cur = current_module.get();
                 view! {
-                    // Corporate pivot: solid anchored white bottom bar.
-                    // The Home tab carries the orange top accent when no
-                    // module is open (class only — no routing change).
                     <nav class="bottom-nav">
                         <button
-                            class=move || if current_module.get().is_none() { "nav-btn active".to_string() } else { "nav-btn".to_string() }
+                            class=move || if cur.is_none() { "nav-btn active".to_string() } else { "nav-btn".to_string() }
+                            data-tab="home"
                             on:click=move |_| set_current_module.set(None)
                         >
                             <Icon kind=IconKind::Home />
                             <span>{move || domain::t(lang.get(), "nav.home")}</span>
                         </button>
-                        {move || {
-                            if show_sw {
-                                view! {
-                                    <button
-                                        class="nav-btn"
-                                        on:click=move |_| set_show_switch.set(true)
-                                    >
-                                        <Icon kind=IconKind::Switch />
-                                        <span>{move || domain::t(lang.get(), "menu.switch")}</span>
-                                    </button>
-                                }
-                                .into_any()
-                            } else {
-                                view! { <span></span> }.into_any()
-                            }
-                        }}
-                        <button
-                            class=move || if show_account.get() { "nav-btn active".to_string() } else { "nav-btn".to_string() }
-                            on:click=move |_| set_show_account.set(true)
+                        <For
+                            each=move || tabs.to_vec()
+                            key=|m| m.dom_id()
+                            let:tab
                         >
-                            <Icon kind=IconKind::Account />
-                            <span>{move || domain::t(lang.get(), "account.title")}</span>
-                        </button>
+                            <button
+                                class=if cur == Some(tab) { "nav-btn active" } else { "nav-btn" }
+                                data-tab=tab.dom_id()
+                                on:click=move |_| set_current_module.set(Some(tab))
+                            >
+                                <Icon kind=icon_for_module(tab) />
+                                <span>{move || domain::t(lang.get(), tab.name_key())}</span>
+                            </button>
+                        </For>
                     </nav>
                 }
                 .into_any()
@@ -967,15 +1567,19 @@ pub fn App() -> impl IntoView {
                                     </p>
                                 </div>
                             </div>
-                            // 2026 overhaul: grouped settings rows with
-                            // IDENTICAL label styling for Language /
-                            // Version / Environment / Diagnostics (the
-                            // old Language row turned link-blue — fixed).
+                            // v0.2.0-preview: grouped settings rows with
+                            // IDENTICAL label styling (Language /
+                            // Appearance / Switch view / Version).
                             // Language is a styled neutral <select>;
-                            // Environment is a single-line pill whose
-                            // title carries the full REAL MODE text;
-                            // Diagnostics hosts the Export sample action
-                            // (moved off Home). Handlers unchanged.
+                            // Appearance is a System / Light / Dark
+                            // segmented control (persisted in
+                            // localStorage); Switch view opens the role
+                            // view picker (moved out of the bottom bar);
+                            // Version is .mono. Environment +
+                            // Diagnostics live inside a collapsed
+                            // Developer tools disclosure, visible only
+                            // with ?debug=1 or as Admin — normal
+                            // Technicians never see spike/debug strings.
                             <div class="settings-group">
                             <div class="settings-row">
                                 <span class="settings-label">{move || domain::t(lang.get(), "menu.language")}</span>
@@ -993,43 +1597,112 @@ pub fn App() -> impl IntoView {
                                 </select>
                             </div>
                             <div class="settings-row">
+                                <span class="settings-label">{move || domain::t(lang.get(), "account.appearance")}</span>
+                                <div class="segmented segmented-sm" role="tablist" aria-label="Appearance">
+                                    <span class=move || match theme.get() {
+                                        Theme::System => "segmented-thumb thumb-0".to_string(),
+                                        Theme::Light => "segmented-thumb thumb-1".to_string(),
+                                        Theme::Dark => "segmented-thumb thumb-2".to_string(),
+                                    }></span>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        class=move || if theme.get() == Theme::System { "segmented-option active".to_string() } else { "segmented-option".to_string() }
+                                        on:click=move |_| on_set_theme(Theme::System)
+                                    >
+                                        {move || domain::t(lang.get(), "account.themeSystem")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        class=move || if theme.get() == Theme::Light { "segmented-option active".to_string() } else { "segmented-option".to_string() }
+                                        on:click=move |_| on_set_theme(Theme::Light)
+                                    >
+                                        {move || domain::t(lang.get(), "account.themeLight")}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        class=move || if theme.get() == Theme::Dark { "segmented-option active".to_string() } else { "segmented-option".to_string() }
+                                        on:click=move |_| on_set_theme(Theme::Dark)
+                                    >
+                                        {move || domain::t(lang.get(), "account.themeDark")}
+                                    </button>
+                                </div>
+                            </div>
+                            {move || {
+                                if domain::show_switch_view(role) {
+                                    view! {
+                                        <button
+                                            class="settings-row settings-row-action"
+                                            on:click=move |_| {
+                                                set_show_account.set(false);
+                                                set_show_switch.set(true);
+                                            }
+                                        >
+                                            <span class="settings-label">{move || domain::t(lang.get(), "account.switchView")}</span>
+                                            <span class="settings-value"><Icon kind=IconKind::ChevronRight /></span>
+                                        </button>
+                                    }
+                                    .into_any()
+                                } else {
+                                    view! { <span></span> }.into_any()
+                                }
+                            }}
+                            <div class="settings-row">
                                 <span class="settings-label">{move || domain::t(lang.get(), "account.version")}</span>
-                                <span class="settings-value">{"v"}{domain::APP_VERSION}</span>
-                            </div>
-                            <div class="settings-row">
-                                <span class="settings-label">{move || domain::t(lang.get(), "account.environment")}</span>
-                                <span
-                                    class="env-pill"
-                                    title=move || mode.get()
-                                >
-                                    <span class="env-dot" aria-hidden="true"></span>
-                                    {move || {
-                                        let m = mode.get();
-                                        if m.contains("benteler-rust-spike") {
-                                            domain::t(lang.get(), "account.environmentShort").to_string()
-                                        } else {
-                                            "Mock mode".to_string()
-                                        }
-                                    }}
-                                </span>
-                            </div>
-                            <div class="settings-row">
-                                <span class="settings-label">{move || domain::t(lang.get(), "account.diagnostics")}</span>
-                                <button
-                                    class="diag-btn"
-                                    disabled=move || export_busy.get()
-                                    on:click=on_export_sample.clone()
-                                >
-                                    {move || domain::t(lang.get(), "account.exportSample")}
-                                </button>
+                                <span class="settings-value mono">{"v"}{domain::APP_VERSION}</span>
                             </div>
                             </div>
                             {move || {
-                                let s = export_status.get();
-                                if s.is_empty() {
-                                    view! { <p></p> }.into_any()
+                                if debug_mode.get() || role == Role::Admin {
+                                    view! {
+                                        <details class="dev-tools">
+                                            <summary class="dev-tools-summary">
+                                                {move || domain::t(lang.get(), "account.devTools")}
+                                            </summary>
+                                            <div class="settings-group">
+                                                <div class="settings-row">
+                                                    <span class="settings-label">{move || domain::t(lang.get(), "account.environment")}</span>
+                                                    <span
+                                                        class="env-pill"
+                                                        title=move || mode.get()
+                                                    >
+                                                        <span class="env-dot" aria-hidden="true"></span>
+                                                        {move || {
+                                                            let m = mode.get();
+                                                            if m.contains("benteler-rust-spike") {
+                                                                domain::t(lang.get(), "account.environmentShort").to_string()
+                                                            } else {
+                                                                "Mock mode".to_string()
+                                                            }
+                                                        }}
+                                                    </span>
+                                                </div>
+                                                <div class="settings-row">
+                                                    <span class="settings-label">{move || domain::t(lang.get(), "account.diagnostics")}</span>
+                                                    <button
+                                                        class="diag-btn"
+                                                        disabled=move || export_busy.get()
+                                                        on:click=on_export_sample.clone()
+                                                    >
+                                                        {move || domain::t(lang.get(), "account.exportSample")}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            {move || {
+                                                let s = export_status.get();
+                                                if s.is_empty() {
+                                                    view! { <p></p> }.into_any()
+                                                } else {
+                                                    view! { <p class="export-status">{s}</p> }.into_any()
+                                                }
+                                            }}
+                                        </details>
+                                    }
+                                    .into_any()
                                 } else {
-                                    view! { <p class="export-status">{s}</p> }.into_any()
+                                    view! { <span></span> }.into_any()
                                 }
                             }}
                             <button class="signout-btn" on:click=on_sign_out.clone()>
@@ -1047,8 +1720,12 @@ pub fn App() -> impl IntoView {
 
         {move || {
             if show_switch.get() {
-                let role = profile.get().role.unwrap_or(Role::Technician);
-                let modules = domain::modules_for_role(role);
+                // v0.2.0-preview: Switch View is now a clean ROLE VIEW
+                // picker (moved out of the bottom tab bar into My
+                // Account): Audit view (default tab set) or Macro Lab
+                // view (Macro Tech tab set: Macro Lab | History |
+                // Audit). Picking a view re-derives the bottom tabs
+                // from domain::bottom_nav_tabs — no routing change.
                 view! {
                     <div class="sheet-backdrop" on:click=move |_| set_show_switch.set(false)>
                         <div
@@ -1067,23 +1744,30 @@ pub fn App() -> impl IntoView {
                                 </button>
                             </div>
                             <div class="switch-list">
-                                <For
-                                    each=move || modules.to_vec()
-                                    key=|m| m.dom_id()
-                                    let:m
+                                <button
+                                    class="switch-option"
+                                    data-view="audit"
+                                    on:click=move |_| {
+                                        set_view_mode.set(ViewMode::Audit);
+                                        set_current_module.set(None);
+                                        set_show_switch.set(false);
+                                    }
                                 >
-                                    <button
-                                        class="switch-option"
-                                        data-module=m.dom_id()
-                                        on:click=move |_| {
-                                            set_current_module.set(Some(m));
-                                            set_show_switch.set(false);
-                                        }
-                                    >
-                                        <Icon kind=icon_for_module(m) />
-                                        <span>{move || domain::t(lang.get(), m.name_key())}</span>
-                                    </button>
-                                </For>
+                                    <Icon kind=IconKind::Audit />
+                                    <span>{move || domain::t(lang.get(), "menu.switchToAudit")}</span>
+                                </button>
+                                <button
+                                    class="switch-option"
+                                    data-view="macro"
+                                    on:click=move |_| {
+                                        set_view_mode.set(ViewMode::Macro);
+                                        set_current_module.set(Some(Module::MacroLab));
+                                        set_show_switch.set(false);
+                                    }
+                                >
+                                    <Icon kind=IconKind::MacroLab />
+                                    <span>{move || domain::t(lang.get(), "menu.switchToMacro")}</span>
+                                </button>
                             </div>
                         </div>
                     </div>
