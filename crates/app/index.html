@@ -4,8 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#FFFFFF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="KSP Audit" />
   <title>Kenitra Smart Plant — Quality Audit</title>
-  <link rel="icon" href="data:," />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <!-- Apply the stored appearance theme before first paint (no flash):
+       the Leptos app re-applies it on boot and on every change. -->
+  <script>
+    try {
+      var t = localStorage.getItem('ksp_theme') || 'system';
+      var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = dark ? '#111114' : '#FFFFFF';
+    } catch (e) { /* storage unavailable: light default */ }
+  </script>
   <!-- firebase-config.json is served as a Trunk asset (copy-file) when present.
        Missing/placeholder -> the app runs in MOCK mode (in-memory backend). -->
   <link data-trunk rel="copy-file" href="../../firebase-config.json" />
@@ -17,6 +32,15 @@
        logo SVG, cropped to its own viewBox) — the crisp 18–20px
        endorser mark in the authenticated header. -->
   <link data-trunk rel="copy-file" href="assets/benteler-triangle.svg" />
+  <!-- PWA manifest + app icon (v0.2.0-preview): navy canvas with the
+       white BENTELER triangle mark (assets/icons/icon.svg). The PNG
+       icons (icon-192/512.png, apple-touch-icon.png) are generated in
+       the workspace too, but the GitHub Contents API cannot push
+       binary files, so the deployed preview serves the SVG icon until
+       the PNGs land via a plain git push. Copied to dist/ root so the
+       manifest icon path resolves. -->
+  <link data-trunk rel="copy-file" href="manifest.webmanifest" />
+  <link data-trunk rel="copy-file" href="assets/icons/icon.svg" />
   <link data-trunk rel="css" href="styles.css" />
   <link data-trunk rel="rust" href="Cargo.toml" />
   <!-- Lazy-load hook for the exports chunk (built separately into
@@ -32,7 +56,10 @@
     };
   </script>
   <style>
-    body { font-family: system-ui, sans-serif; background: #FAFAFB; color: #09090B; margin: 0; }
+    /* Fallback only: styles.css owns background/color (incl. dark mode).
+       A background here would override the theme tokens, since this
+       block comes after the Trunk CSS link. */
+    body { font-family: system-ui, sans-serif; margin: 0; }
     #app { min-height: 100dvh; }
   </style>
 </head>
