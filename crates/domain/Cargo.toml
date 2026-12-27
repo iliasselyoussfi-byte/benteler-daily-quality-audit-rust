@@ -1,0 +1,13 @@
+# benteler-domain — Phase 1
+# Roles, module gating, EN/FR strings, test-account mapping.
+# Pure Rust: no WASM dependency, fully unit-testable on native.
+
+[package]
+name = "benteler-domain"
+version.workspace = true
+edition.workspace = true
+description = "Domain rules for the BENTELER Daily Quality Audit Rust rebuild: roles, module gating, EN/FR strings"
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
