@@ -548,16 +548,18 @@ pub fn App() -> impl IntoView {
 
     // --- view ---------------------------------------------------------------
     view! {
+        // Design elevation: sleek 56px header — geometric monogram badge +
+        // short title "Quality Audit" (header.subtitle) on the left, ONLY
+        // the avatar on the right. The v0.1.0 pill is gone from the top
+        // bar (it lives in the Account sheet & footer only).
         <header class="app-header">
             <div class="header-left">
                 <div class="logo">"B"</div>
                 <div class="header-titles">
-                    <h1>"BENTELER — Daily Quality Audit"</h1>
-                    <p class="subtitle">{move || domain::t(lang.get(), "header.subtitle")}</p>
+                    <h1>{move || domain::t(lang.get(), "header.subtitle")}</h1>
                 </div>
             </div>
             <div class="header-right">
-                <span class="version-badge">{format!("v{}", domain::APP_VERSION)}</span>
                 {move || {
                     if session.get().is_some() {
                         // Fix #7: proper initials (Test Admin -> "TA"),
@@ -582,7 +584,10 @@ pub fn App() -> impl IntoView {
         </header>
 
         <main class="app-main">
-            <p class="mode-banner">{move || mode.get()}</p>
+            // Design elevation: the heavy dark-blue REAL MODE bar is now a
+            // whisper-quiet 24px status pill (pulsing emerald dot, #EBF3FA
+            // tint). The text itself is unchanged.
+            <p class="mode-banner"><span class="status-dot" aria-hidden="true"></span>{move || mode.get()}</p>
 
             {move || {
                 if !booted.get() {
@@ -593,8 +598,18 @@ pub fn App() -> impl IntoView {
                 }
                 if session.get().is_none() {
                     // ---- login view ----
+                    // Design elevation: flagship login — Deep Navy hero
+                    // header (emblem, title, "Kenitra Plant • Daily
+                    // Quality Audit") with the white Sign-In card
+                    // overlapping it by -32px. Handlers/logic unchanged.
                     let on_sign_in = on_sign_in.clone();
                     return view! {
+                        <div class="login-view">
+                            <div class="login-hero">
+                                <div class="login-emblem">"B"</div>
+                                <p class="login-hero-title">"BENTELER"</p>
+                                <p class="login-hero-subtitle">"Kenitra Plant • Daily Quality Audit"</p>
+                            </div>
                         <div class="card login-card">
                             <h2>{move || domain::t(lang.get(), "auth.signin")}</h2>
                             <form on:submit=on_sign_in>
@@ -676,7 +691,13 @@ pub fn App() -> impl IntoView {
                                 </button>
                             </p>
                             <p class="note">{move || domain::t(lang.get(), "auth.sessionHint")}</p>
-                            <p class="note">
+                            // Design elevation: "Forgot Password?" is a
+                            // muted footer note with a clean non-underlined
+                            // navy trigger (CSS .forgot-note); the
+                            // "Use email instead" control above is styled
+                            // as a full-width ghost pill button (CSS
+                            // .link-btn). Both handlers are unchanged.
+                            <p class="note forgot-note">
                                 <a href="#" on:click=move |ev| {
                                     ev.prevent_default();
                                 }>
@@ -684,6 +705,7 @@ pub fn App() -> impl IntoView {
                                 </a>
                                 " " {move || domain::t(lang.get(), "auth.forgotInfo")}
                             </p>
+                        </div>
                         </div>
                     }
                     .into_any();
@@ -715,12 +737,30 @@ pub fn App() -> impl IntoView {
                         .into_any()
                     }
                     None => {
+                        // Design elevation: Bento home — a compact Navy
+                        // gradient Welcome Hero Card (greeting, role pill,
+                        // plant/connection status) replaces the plain
+                        // stacked "Welcome / Your modules" text; the
+                        // modules label becomes a micro-label above the
+                        // grid. Greeting, role and module order/logic
+                        // are unchanged.
+                        let hero_role = role.as_str();
                         view! {
                             <div>
-                                <h2 class="welcome">
-                                    {move || domain::tf(lang.get(), "home.welcome", &profile.get().name, "")}
-                                </h2>
-                                <h3>{move || domain::t(lang.get(), "home.title")}</h3>
+                                <div class="welcome-hero">
+                                    <div>
+                                        <p class="welcome-hero-eyebrow">"Kenitra Plant • Daily Quality Audit"</p>
+                                        <h2 class="welcome">
+                                            {move || domain::tf(lang.get(), "home.welcome", &profile.get().name, "")}
+                                        </h2>
+                                        <p class="welcome-hero-status">
+                                            <span class="status-dot" aria-hidden="true"></span>
+                                            {move || domain::t(lang.get(), "account.online")}
+                                        </p>
+                                    </div>
+                                    <span class="role-pill hero-role">{hero_role}</span>
+                                </div>
+                                <h3 class="modules-label">{move || domain::t(lang.get(), "home.title")}</h3>
                                 <div class="tiles">
                                     <For
                                         each=move || modules.to_vec()
@@ -738,8 +778,11 @@ pub fn App() -> impl IntoView {
                                             <span class="tile-name">
                                                 {move || domain::t(lang.get(), m.name_key())}
                                             </span>
+                                            // Design elevation: the repetitive "Coming in Phase 2"
+                                            // text is now a delicate micro-pill "Phase 2" in the
+                                            // top-right corner of the card (CSS .tile-sub).
                                             <span class="tile-sub">
-                                                {move || domain::t(lang.get(), "home.comingPhase2")}
+                                                {move || domain::t(lang.get(), "home.phase2")}
                                             </span>
                                         </button>
                                     </For>
@@ -799,9 +842,12 @@ pub fn App() -> impl IntoView {
                 let role = profile.get().role.unwrap_or(Role::Technician);
                 let show_sw = domain::show_switch_view(role);
                 view! {
+                    // Design elevation: floating Liquid Glass dock. The
+                    // Home tab carries the Ice-Blue active pill when no
+                    // module is open (class only — no routing change).
                     <nav class="bottom-nav">
                         <button
-                            class="nav-btn"
+                            class=move || if current_module.get().is_none() { "nav-btn active".to_string() } else { "nav-btn".to_string() }
                             on:click=move |_| set_current_module.set(None)
                         >
                             <Icon kind=IconKind::Home />
@@ -824,7 +870,7 @@ pub fn App() -> impl IntoView {
                             }
                         }}
                         <button
-                            class="nav-btn"
+                            class=move || if show_account.get() { "nav-btn active".to_string() } else { "nav-btn".to_string() }
                             on:click=move |_| set_show_account.set(true)
                         >
                             <Icon kind=IconKind::Account />
@@ -848,6 +894,9 @@ pub fn App() -> impl IntoView {
                             class="sheet"
                             on:click=move |ev| ev.stop_propagation()
                         >
+                            // Design elevation: centred iOS grabber handle
+                            // at the top of the sheet (presentational only).
+                            <div class="sheet-grabber" aria-hidden="true"></div>
                             <div class="sheet-head">
                                 <h2>{move || domain::t(lang.get(), "account.title")}</h2>
                                 <button
@@ -874,6 +923,10 @@ pub fn App() -> impl IntoView {
                                     </p>
                                 </div>
                             </div>
+                            // Design elevation: Language & Version are
+                            // clean iOS-style grouped settings rows in one
+                            // .settings-group (handlers unchanged).
+                            <div class="settings-group">
                             <button
                                 class="lang-row"
                                 aria-expanded=move || lang_open.get()
@@ -887,6 +940,11 @@ pub fn App() -> impl IntoView {
                                     " " {move || if lang_open.get() { "▴" } else { "▾" }}
                                 </span>
                             </button>
+                            <div class="settings-row">
+                                <span>{move || domain::t(lang.get(), "account.version")}</span>
+                                <span class="settings-value">{"v"}{domain::APP_VERSION}</span>
+                            </div>
+                            </div>
                             {move || {
                                 if lang_open.get() {
                                     view! {
@@ -912,10 +970,6 @@ pub fn App() -> impl IntoView {
                                     view! { <span></span> }.into_any()
                                 }
                             }}
-                            <p class="note">
-                                {move || domain::t(lang.get(), "account.version")}
-                                ": v" {domain::APP_VERSION}
-                            </p>
                             <button class="signout-btn" on:click=on_sign_out.clone()>
                                 {move || domain::t(lang.get(), "account.signOut")}
                             </button>
@@ -938,6 +992,7 @@ pub fn App() -> impl IntoView {
                             class="sheet"
                             on:click=move |ev| ev.stop_propagation()
                         >
+                            <div class="sheet-grabber" aria-hidden="true"></div>
                             <div class="sheet-head">
                                 <h2>{move || domain::t(lang.get(), "menu.switch")}</h2>
                                 <button
