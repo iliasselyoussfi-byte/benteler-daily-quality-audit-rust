@@ -61,8 +61,8 @@ body {
 
 /* Industrial data clarity: tabular figures on every number-bearing
    element so KPIs, percentages, counts and timestamps align cleanly. */
-.version-badge, .role-pill, pre.log, .profile-line, .mode-banner,
-.app-footer, .tile-sub, .status-pill, .settings-row {
+.version-badge, .role-pill, pre.log, .profile-line,
+.app-footer, .tile-sub, .status-pill, .settings-row, .hero-mode {
   font-variant-numeric: tabular-nums;
 }
 
@@ -71,8 +71,15 @@ body {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px;
-  height: calc(56px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 14px 0;
+  /* iPhone fix #1: the header is a flat 56px — no safe-area inset
+     reserved above its content. The previous
+     `calc(56px + env(safe-area-inset-top))` height + top padding
+     rendered a large empty white glass band above the logo/title row
+     on notch / Dynamic Island iPhones (up to ~47px); headless
+     Chromium reports safe-area 0, so the band was invisible in
+     local verification. Top spacing is now minimal. */
+  height: 56px;
+  padding: 0 14px;
   background: rgba(255, 255, 255, 0.82);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
@@ -97,10 +104,16 @@ body {
 }
 .header-titles .subtitle { font-size: 12px; margin: 0; color: var(--muted); }
 @media (max-width: 560px) {
-  .app-header { padding: env(safe-area-inset-top) 10px 0; gap: 8px; }
+  .app-header { padding: 0 10px; gap: 8px; }
   .logo { width: 32px; height: 32px; font-size: 16px; border-radius: 9px; }
   .header-titles h1 { font-size: 15px; }
   .header-titles .subtitle { display: none; }
+  /* iPhone fix #2: compact the login hero so the Sign-In card +
+     footer fit one phone screen (header + mode banner are hidden
+     on the login screen, so the hero is the only top element). */
+  .login-hero { padding: 24px 20px 48px; }
+  .login-emblem { width: 48px; height: 48px; font-size: 24px; margin-bottom: 10px; }
+  .login-hero-title { font-size: 20px; }
 }
 .header-right { display: flex; align-items: center; gap: 8px; flex: none; }
 /* Version pill lives in the Account sheet & footer only — never in the
@@ -131,17 +144,13 @@ body {
 
 /* --- main --- */
 .app-main { flex: 1; max-width: 720px; width: 100%; margin: 0 auto; padding: 14px 14px 110px; }
-/* Whisper-quiet environment status pill (was a heavy dark-blue bar):
-   24px tall, 11px, #EBF3FA tint, pulsing emerald dot. Text unchanged. */
-.mode-banner {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 24px; padding: 0 10px;
-  background: var(--ice); color: var(--navy);
-  border: 1px solid var(--ice-border);
-  border-radius: var(--radius-pill);
-  font-weight: 600; font-size: 11px; letter-spacing: 0.02em;
-  margin: 0 0 12px; white-space: nowrap;
-}
+/* iPhone fix #2: the login screen has no bottom dock, so it does not
+   need the 110px dock clearance — without this the Sign-In card +
+   footer were pushed below one phone screen. */
+.login-main { padding-bottom: 16px; }
+/* iPhone fix #3: the standalone REAL MODE strip is gone from the top
+   flow (its text now lives as a tiny pill in the welcome hero and in
+   full in My Account). The .mode-banner rule is removed with it. */
 .status-dot {
   width: 7px; height: 7px; border-radius: 50%; flex: none;
   background: var(--emerald);
@@ -263,6 +272,19 @@ h3 { color: var(--navy); }
   font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.85); margin: 0;
 }
 .hero-role { background: rgba(255, 255, 255, 0.18); color: #fff; flex: none; margin-top: 2px; }
+/* iPhone fix #3: the environment indicator lives here now — a tiny
+   pill stacked under the role pill in the welcome hero (full text is
+   also in My Account). No standalone strip in the top flow. */
+.hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.hero-mode {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 3px 8px; border-radius: var(--radius-pill); white-space: nowrap;
+}
+.hero-mode .status-dot { width: 6px; height: 6px; }
 .modules-label {
   font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--muted); margin: 0 0 4px;
@@ -327,7 +349,11 @@ h3 { color: var(--navy); }
 .bottom-nav {
   position: fixed; left: 16px; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20;
   display: flex; justify-content: space-around;
-  background: rgba(255, 255, 255, 0.85);
+  /* iPhone fix #3: cards scrolling under the dock showed through
+     the 0.85 glass and peeked below it — the dock is now near-opaque
+     (0.95) so content passing underneath is not visible through it.
+     Blur, radius and position are unchanged. */
+  background: rgba(255, 255, 255, 0.95);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.7);
@@ -353,6 +379,13 @@ h3 { color: var(--navy); }
   text-align: center; color: var(--muted); font-size: 12px;
   padding: 8px 12px calc(110px + env(safe-area-inset-bottom));
 }
+/* iPhone fix #2: the login footer has no dock to clear, so the 110px
+   bottom padding would push it below one phone screen. */
+.app-footer.login-footer { padding-bottom: 16px; }
+/* iPhone fix #2: the top app bar is hidden on the login screen (the
+   hero is the only header there). display:none removes it from the
+   flow entirely — no gap above the hero. */
+.app-header-hidden { display: none; }
 
 /* --- sheets (My Account / Switch View): Liquid Glass --- */
 .sheet-backdrop {
